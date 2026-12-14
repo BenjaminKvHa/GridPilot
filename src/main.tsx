@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ListChecks,
   Settings,
   BookOpen,
   ChevronDown,
@@ -34,8 +35,12 @@ import {
   Gauge,
   Radio,
 } from "lucide-react";
-import { levels, chapters, sense } from "./game";
+import { Decisions, usePreview } from "./Decisions";
+import { mask } from "./rules";
+import { Tutorial } from "./Tutorial";
+import { levels, chapters, sense, starter } from "./game";
 import {
+  runRule,
   useRun,
   useData,
   run,
@@ -120,26 +125,55 @@ function App() {
     l = levels[n];
   const [map, choose] = useState(""),
     [edit, editing] = useState(false),
-    [modal, show] = useState(""),
+    [modal, show] = useState(data.seenLessons?.[n] ? "" : "Tutorial"),
     [camera, view] = useState("Isometric"),
     [full, expand] = useState(false),
     [control, command] = useState({ op: "", id: 0 }),
     [version, reload] = useState(0);
-  const b = map ? data.maps[map].board : l.board,
-    code = map ? data.maps[map].code : (data.drafts[n] ?? l.code);
+  const auto = map ? !!data.maps[map].auto : n >= 3;
+  const autonomousLevel = auto && !map;
+  const b = map ? data.maps[map].board : l.board;
+  const key = auto ? "rule-" + n : String(n);
+  const code = map
+    ? auto
+      ? (data.maps[map].rule ?? starter)
+      : data.maps[map].code
+    : (data.drafts[key] ?? l.code);
+  const preview = usePreview(code, auto && !edit);
+  const past = data.verified?.[n];
+  function closeModal() {
+    if (modal === "Tutorial" && !data.seenLessons?.[n])
+      save({ seenLessons: { ...data.seenLessons, [n]: true } });
+    show("");
+  }
+  function mode() {
+    reset(b);
+    save({ maps: { ...data.maps, [map]: { ...data.maps[map], auto: !auto } } });
+    if (!auto) useRun.setState({ tab: "Decisions" });
+  }
   const scan = sense(b, r.p),
     running = r.status === "Running",
-    logs = useRef<HTMLDivElement>(null),
-    compass = useRef<HTMLDivElement>(null);
+    logs = useRef<HTMLDivElement>(null);
   function change(s: string) {
-    if (r.status !== "Ready" || r.line || r.moves || r.turns) reset(b);
-    if (map) save({ maps: { ...data.maps, [map]: { board: b, code: s } } });
-    else save({ drafts: { ...data.drafts, [n]: s } });
+    if (auto || r.status !== "Ready" || r.line || r.moves || r.turns) {
+      const tab = r.tab;
+      reset(b);
+      if (auto) useRun.setState({ tab });
+    }
+    if (map)
+      save({
+        maps: {
+          ...data.maps,
+          [map]: { ...data.maps[map], [auto ? "rule" : "code"]: s },
+        },
+      });
+    else save({ drafts: { ...data.drafts, [key]: s } });
   }
   function level(i: number) {
     reset(levels[i].board);
+    if (i >= 3) useRun.setState({ tab: "Decisions" });
     save({ level: i });
-    show("");
+    show(data.seenLessons?.[i] ? "" : "Tutorial");
     choose("");
     editing(false);
     expand(false);
@@ -154,7 +188,9 @@ function App() {
   }
   function execute(step = false) {
     if (running && !step) pause();
-    else run(b, code, map ? -1 : n, step);
+    else if (auto) {
+      if (!running && preview?.table) runRule(b, preview.table, step);
+    } else run(b, code, map ? -1 : n, step);
   }
   function open(s: string) {
     if (running) pause();
@@ -162,9 +198,11 @@ function App() {
   }
   useEffect(() => {
     reset(b);
+    if (auto) useRun.setState({ tab: "Decisions" });
   }, []);
   useEffect(() => {
-    if (logs.current) logs.current.scrollTop = logs.current.scrollHeight;
+    if (logs.current && r.tab === "Console")
+      logs.current.scrollTop = logs.current.scrollHeight;
   }, [r.logs, r.tab]);
   useEffect(() => {
     if (r.status === "Complete") {
@@ -179,6 +217,7 @@ function App() {
       if (edit) return;
       if (
         map &&
+        !auto &&
         !(e.target as HTMLElement).closest(
           "input,select,button,[contenteditable]",
         ) &&
@@ -255,6 +294,7 @@ function App() {
           select={sandbox}
           test={() => {
             reset(b);
+            if (auto) useRun.setState({ tab: "Decisions" });
             editing(false);
           }}
         />
@@ -274,19 +314,31 @@ function App() {
                     Edit map
                   </button>
                 )}
-                <h1>{b.name}</h1>
+                <h1>{map ? b.name : l.board.name}</h1>
+                {map && (
+                  <select
+                    aria-label="Programming mode"
+                    value={auto ? "rule" : "script"}
+                    onChange={mode}
+                  >
+                    <option value="script">Python script</option>
+                    <option value="rule">Autonomous</option>
+                  </select>
+                )}
               </div>
               <p>
                 {map
-                  ? "Use ← ↑ → to drive manually. Run starts from the blue tile."
+                  ? auto
+                    ? "Write navigate() using only the three sensors. Step runs one decision."
+                    : "Use ← ↑ → to drive manually. Run starts from the blue tile."
                   : l.objective}
               </p>
             </div>
             <span className="grow" />
             {!map && (
-              <button onClick={() => open("Hint")}>
+              <button onClick={() => open("Tutorial")}>
                 <Lightbulb className="gold" />
-                Hint
+                Tutorial
               </button>
             )}
             <button onClick={() => open("Commands")}>
@@ -310,10 +362,6 @@ function App() {
                   beams={data.beams}
                   camera={camera}
                   control={control}
-                  angle={(a) => {
-                    if (compass.current)
-                      compass.current.style.transform = "rotate(" + a + "deg)";
-                  }}
                 />
                 <div className="hud">
                   <span className={"status " + r.status}>
@@ -341,10 +389,6 @@ function App() {
                   >
                     {full ? <Minimize /> : <Maximize />}
                   </Icon>
-                </div>
-                <div className="compass" ref={compass}>
-                  <b>N</b>
-                  <i />
                 </div>
                 <div className="zoom">
                   {["+", "-", "home"].map((op, i) => (
@@ -376,7 +420,11 @@ function App() {
                 )}
               </div>
               <div className="controls">
-                <button className="primary" onClick={() => execute()}>
+                <button
+                  disabled={auto && !preview?.table}
+                  className="primary"
+                  onClick={() => execute()}
+                >
                   {running ? (
                     <Pause fill="currentColor" />
                   ) : (
@@ -384,11 +432,19 @@ function App() {
                   )}
                   {running ? "Pause" : r.status === "Paused" ? "Resume" : "Run"}
                 </button>
-                <button disabled={running} onClick={() => execute(true)}>
+                <button
+                  disabled={running || (auto && !preview?.table)}
+                  onClick={() => execute(true)}
+                >
                   <StepForward />
                   Step
                 </button>
-                <button onClick={() => reset(b)}>
+                <button
+                  onClick={() => {
+                    reset(b);
+                    if (auto) useRun.setState({ tab: r.tab });
+                  }}
+                >
                   <RotateCcw />
                   Reset
                 </button>
@@ -408,7 +464,7 @@ function App() {
                 </label>
               </div>
             </section>
-            <section className="right">
+            <section className={auto ? "right autonomous" : "right"}>
               <div className="panel code">
                 <div className="bar">
                   <svg width="21" height="21" viewBox="0 0 22 22">
@@ -423,6 +479,18 @@ function App() {
                     ))}
                   </svg>
                   <b>main.py</b>
+                  {autonomousLevel &&
+                    (data.drafts[n] !== undefined ||
+                      data.completed[n] ||
+                      data.cleared?.[n] ||
+                      past) && (
+                      <button
+                        className="archive"
+                        onClick={() => open("Saved code")}
+                      >
+                        Saved code
+                      </button>
+                    )}
                   <span className="grow" />
                   <small>
                     <CloudCheck />
@@ -436,22 +504,36 @@ function App() {
                   </Icon>
                 </div>
                 <Editor
-                  key={(map || n) + ":" + version}
+                  key={(map || n) + ":" + key + ":" + version}
                   code={code}
                   onChange={change}
                   line={r.line}
                 />
+                {preview?.error && (
+                  <p role="alert" className="ruleError">
+                    {preview.error}
+                  </p>
+                )}
               </div>
               <div className="panel console">
                 <div className="bar">
                   <nav>
-                    {["Console", "Variables"].map((s, i) => (
+                    {(auto
+                      ? ["Console", "Variables", "Decisions"]
+                      : ["Console", "Variables"]
+                    ).map((s, i) => (
                       <button
                         className={r.tab === s ? "active" : ""}
                         key={s}
                         onClick={() => useRun.setState({ tab: s })}
                       >
-                        {i ? <Variable /> : <Terminal />}
+                        {i === 2 ? (
+                          <ListChecks />
+                        ) : i ? (
+                          <Variable />
+                        ) : (
+                          <Terminal />
+                        )}
                         {s}
                       </button>
                     ))}
@@ -465,38 +547,45 @@ function App() {
                   </Icon>
                 </div>
                 <div className="output" ref={logs} aria-live="polite">
-                  {r.tab === "Console"
-                    ? r.logs.map((s, i) => (
-                        <div
-                          key={i}
-                          className={
-                            i === r.logs.length - 1 && r.status === "Error"
-                              ? "bad"
-                              : ""
-                          }
-                        >
-                          <ChevronRight />
-                          {s}
-                        </div>
-                      ))
-                    : r.vars.length
-                      ? r.vars.map(([k, v]) => (
-                          <div key={k}>
-                            {k} ={" "}
-                            {typeof v === "boolean"
-                              ? v
-                                ? "True"
-                                : "False"
-                              : v === null
-                                ? "None"
-                                : JSON.stringify(v)}
-                          </div>
-                        ))
-                      : "No variables defined."}
+                  {auto && r.tab === "Decisions" ? (
+                    <Decisions
+                      preview={preview}
+                      index={r.decision ?? mask(scan)}
+                    />
+                  ) : r.tab === "Console" ? (
+                    r.logs.map((s, i) => (
+                      <div
+                        key={i}
+                        className={
+                          i === r.logs.length - 1 && r.status === "Error"
+                            ? "bad"
+                            : ""
+                        }
+                      >
+                        <ChevronRight />
+                        {s}
+                      </div>
+                    ))
+                  ) : r.vars.length ? (
+                    r.vars.map(([k, v]) => (
+                      <div key={k}>
+                        {k} ={" "}
+                        {typeof v === "boolean"
+                          ? v
+                            ? "True"
+                            : "False"
+                          : v === null
+                            ? "None"
+                            : JSON.stringify(v)}
+                      </div>
+                    ))
+                  ) : (
+                    "No variables defined."
+                  )}
                 </div>
                 <footer>
-                  Moves <b>{r.moves}</b>Turns <b>{r.turns}</b>Statements{" "}
-                  <b>{r.steps}</b>
+                  Moves <b>{r.moves}</b>Turns <b>{r.turns}</b>
+                  {auto ? "Decisions" : "Statements"} <b>{r.steps}</b>
                 </footer>
               </div>
             </section>
@@ -505,9 +594,37 @@ function App() {
       )}
       {modal && (
         <Modal
-          close={() => show("")}
-          title={modal === "Level complete" && map ? "Map complete" : modal}
+          key={modal}
+          close={closeModal}
+          title={
+            modal === "Tutorial"
+              ? "Level " + two(n + 1) + " · " + l.board.name
+              : modal === "Level complete" && map
+                ? "Map complete"
+                : modal
+          }
         >
+          {modal === "Tutorial" && (
+            <Tutorial key={n} index={n} close={closeModal} />
+          )}
+          {modal === "Saved code" && (
+            <>
+              {[
+                ["Earlier draft", data.drafts[n]],
+                ["Earlier solution", data.completed[n]?.solution],
+                ["Level solution", data.cleared?.[n]?.solution],
+                ["Previous rule", past?.solution],
+              ].map(
+                ([title, text]) =>
+                  text !== undefined && (
+                    <section key={title}>
+                      <h3>{title}</h3>
+                      <pre className="savedCode">{text}</pre>
+                    </section>
+                  ),
+              )}
+            </>
+          )}
           {modal === "Campaign" &&
             chapters.map((ch, i) => (
               <section key={ch}>
@@ -517,7 +634,11 @@ function App() {
                 {levels.slice(i * 3, i * 3 + 3).map(({ board }, j) => {
                   const k = i * 3 + j,
                     done = data.completed[k],
-                    locked = k > 0 && !data.completed[k - 1];
+                    locked =
+                      k > 0 &&
+                      !data.completed[k - 1] &&
+                      !data.cleared?.[k - 1] &&
+                      !data.verified?.[k - 1];
                   return (
                     <button
                       key={k}
@@ -527,7 +648,17 @@ function App() {
                     >
                       {two(k + 1)}　{board.name}
                       <span className="grow" />
-                      {done ? (
+                      {data.verified?.[k] ? (
+                        <>
+                          Complete <Check />
+                        </>
+                      ) : data.cleared?.[k] ? (
+                        <>
+                          {data.cleared[k].best} moves <Check />
+                        </>
+                      ) : k >= 3 && done ? (
+                        "Legacy pass"
+                      ) : done ? (
                         <>
                           {done.best} moves <Check />
                         </>
@@ -558,18 +689,18 @@ function App() {
                 />
               </label>
             ))}
-          {modal === "Hint" && (
-            <>
-              <h3>{l.board.name}</h3>
-              <p>{l.hint}</p>
-            </>
-          )}
           {modal === "Restore starter code" && (
             <>
               <p>Replace your current code with the starter program?</p>
               <button
                 onClick={() => {
-                  change(map ? "# Write your navigation algorithm\n" : l.code);
+                  change(
+                    map
+                      ? auto
+                        ? starter
+                        : "# Write your navigation algorithm\n"
+                      : l.code,
+                  );
                   reload(version + 1);
                   show("");
                 }}
@@ -580,29 +711,56 @@ function App() {
           )}
           {modal === "Commands" && (
             <>
-              {commands.map(([a, b]) => (
+              {(auto ? commands.slice(0, 6) : commands).map(([a, b]) => (
                 <div className="choice" key={a}>
                   <code>{a}</code>
                   {b}
                 </div>
               ))}
-              <h3>Example program</h3>
-              <pre>{'while front_clear():\n    move()\nprint("Stopped")'}</pre>
-              <p>
-                GridPilot supports a Python subset with numbers, strings,
-                booleans, arithmetic, comparisons, if / elif / else, while, for
-                with range(), break, continue, def and return. Imports,
-                attributes and external libraries are unavailable.
-              </p>
+              {auto ? (
+                <>
+                  <h3>One decision at a time</h3>
+                  <pre>
+                    {
+                      "def navigate():\n    if right_clear():\n        turn_right()"
+                    }
+                  </pre>
+                  <p>
+                    Use if, elif, else, and, or, not and a bare return. Check
+                    sensors first. Each branch can turn up to twice and
+                    optionally move once. The game calls navigate() again with
+                    fresh readings. Variables and loops are unavailable.
+                  </p>
+                  <p>
+                    Use Decisions to review all eight inputs. A turn never moves
+                    the rover by itself.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3>Example program</h3>
+                  <pre>
+                    {'while front_clear():\n    move()\nprint("Stopped")'}
+                  </pre>
+                  <p>
+                    GridPilot supports a Python subset with numbers, strings,
+                    booleans, arithmetic, comparisons, if / elif / else, while,
+                    for with range(), break, continue, def and return. Imports,
+                    attributes and external libraries are unavailable.
+                  </p>
+                </>
+              )}
             </>
           )}
           {modal === "Help" && (
             <>
               <h3>Drive with Python</h3>
               <p>
-                Write instructions in main.py and press Run. Reach the checkered
-                flag to unlock the next level. Use Step to inspect one statement
-                at a time. Editing code resets the rover.
+                For levels 1–3, reach the flag with a script. From level 4,
+                write navigate() and reach the flag on the level map to advance.
+                Open Tutorial for a short example on each level. Step runs one
+                statement in script mode or one full decision in autonomous
+                mode. Editing code resets the rover.
               </p>
               <p>
                 Left-drag to orbit, right-drag to pan and scroll to zoom. The
@@ -624,9 +782,12 @@ function App() {
               <Flag className="green" />
               <h2>{b.name}</h2>
               <p>
-                {r.moves} moves · {r.turns} turns · {r.steps} statements
+                {r.moves} moves · {r.turns} turns · {r.steps}{" "}
+                {auto ? "decisions" : "statements"}
               </p>
-              {!map && <p>Personal best · {data.completed[n]?.best} moves</p>}
+              {!map && !auto && (
+                <p>Personal best · {data.completed[n]?.best} moves</p>
+              )}
               <div className="row">
                 <button
                   onClick={() => {

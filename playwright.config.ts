@@ -4,8 +4,8 @@ export default defineConfig({
   workers: 1,
   timeout: 30000,
   webServer: {
-    command: "npm run preview -- --host 127.0.0.1",
-    url: "http://127.0.0.1:4173",
+    command: "npm run preview -- --host 127.0.0.1 --port 4185",
+    url: "http://127.0.0.1:4185",
     reuseExistingServer: true,
   },
   projects: [

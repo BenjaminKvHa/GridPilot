@@ -46,7 +46,7 @@ export function Sandbox({
       past.current = [...past.current.slice(-99), b];
       future.current = [];
     }
-    save({ maps: { ...maps, [id]: { board, code } } });
+    save({ maps: { ...maps, [id]: { ...maps[id], board, code } } });
     msg("");
   }
   function paint(x: number, y: number) {
@@ -102,7 +102,11 @@ export function Sandbox({
             title="Duplicate map"
             onClick={() =>
               select(
-                addMap({ ...b, name: b.name.slice(0, 54) + " copy" }, code),
+                addMap(
+                  { ...b, name: b.name.slice(0, 54) + " copy" },
+                  code,
+                  maps[id],
+                ),
               )
             }
           >

@@ -4,3 +4,4 @@ test-results/
 playwright-report/
 gridpilot-site/
 .DS_Store
+/GridPilot-static.zip

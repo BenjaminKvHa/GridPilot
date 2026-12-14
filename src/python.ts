@@ -12,7 +12,7 @@ export const limits = {
   string: 4096,
   variables: 256,
 };
-type Node = { kind: string; text: string; line: number; c: Node[] };
+export type Node = { kind: string; text: string; line: number; c: Node[] };
 type Value = number | string | boolean | null;
 type Scope = Map<string, Value>;
 type Event = {
@@ -35,7 +35,7 @@ const operators = [
   "* / // %",
   "neg",
 ];
-function parse(code: string) {
+export function parse(code: string) {
   if (bytes(code) > limits.bytes) throw Error("Program exceeds 32 KB.");
   const lines = code.split("\n"),
     offsets = [0];

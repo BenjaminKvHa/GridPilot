@@ -427,30 +427,6 @@ footer b {
 .zoom button + button {
   border-top: 1px solid #354052;
 }
-.compass {
-  position: absolute;
-  bottom: 23px;
-  left: 24px;
-  width: 43px;
-  height: 43px;
-  border-radius: 50%;
-  border: 1px solid #4a586e;
-  background: #111a29aa;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-.compass b {
-  position: absolute;
-  top: -16px;
-  font-size: 10px;
-}
-.compass i {
-  width: 12px;
-  height: 28px;
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-  background: linear-gradient(#83afff 50%, #53617b 50%);
-}
 .sensors,
 .controls {
   border-top: 1px solid var(--line);
@@ -749,3 +725,43 @@ button.cell:hover:not(:disabled) {
     padding: 0 6px;
   }
 }
+.yes{color:#68ddb2}
+button.archive{height:28px;font-size:12px;padding:0 9px}
+.ruleError{font-size:13px;background:#39202a;color:#ffabb4;padding:8px 14px;overflow-wrap:anywhere;max-height:80px;overflow:auto}
+.autonomous .console{flex:1.22}
+.autonomous .console:has(table){flex:1.72}
+.autonomous .output:has(table){padding:0 10px}
+.autonomous .console nav{gap:14px}
+.rules{border-collapse:collapse;width:100%;font:12px/1.4 'Inter Variable',sans-serif;text-align:left}
+.rules th{background:#11161f;color:#91a2bd;position:sticky;top:0;z-index:1;font-weight:500}
+.rules td,.rules th{padding:4px 7px;border-bottom:1px solid #242d3c}
+.rules td:last-child{color:#dce7ff;font-weight:550}
+.rules tr[aria-current=true]{background:#20385b;box-shadow:inset 3px 0 #5995ff}
+.rules .no{color:#f597a0}
+.rules strong{font-weight:500;display:inline-block;margin-left:5px}
+.savedCode{overflow:auto;max-height:230px}
+.mission .row{flex-wrap:wrap}
+@media(max-width:1120px){.autonomous .console nav svg{display:none}.mission{flex-wrap:wrap}.autonomous .console nav{gap:9px}.rules td,.rules th{padding:4px}}
+@media(max-width:600px){.autonomous .console nav{gap:5px}.autonomous .console .bar{padding:0 5px}.mission{gap:6px}.autonomous .code{min-height:285px}}
+dialog:has(.lesson){width:min(540px,95vw);max-height:92dvh}
+dialog:has(.lesson) .bar{height:48px;z-index:1;color:#a8caff}
+dialog:has(.lesson) h2{font-size:14px}
+dialog:has(.lesson) article{padding:20px 24px 16px}
+.lesson h3{font-size:22px;letter-spacing:-.55px;margin-bottom:6px}
+.lesson p,.lesson dd{line-height:1.5;color:#c3cfe2;font-size:14px}
+.lesson pre{margin:14px 0;line-height:1.55;border:1px solid #2a374e;overflow:auto}
+.lesson pre b{color:#ccadff;font-weight:400}
+.lesson dl{margin:14px 0;display:grid;gap:10px}
+.lesson dt{display:inline;font-weight:600;color:#9ac6ff;margin-right:8px}
+.lesson dd{display:inline;margin:0}
+.quiz{border:1px solid #344865;border-radius:10px;padding:13px 15px;background:#1b293f}
+.quiz strong{font-size:12px;color:#99c0ff}
+.quiz p{margin:5px 0 10px;color:#edf4ff}
+.quiz button{flex:1;background:#131e30;border-color:#415574;white-space:normal;height:auto;min-height:34px;padding:6px}
+.quiz button[aria-pressed=true]{background:#284d83;border-color:#7eacff}
+.quiz p:last-child{margin:10px 0 0;font-size:13px;color:#cedcf2}
+.quiz p:empty{display:none}
+.lesson footer{padding:16px 0 0;justify-content:space-between;border:0;gap:12px}
+.lesson footer span{display:flex;align-items:center;gap:6px}
+.lesson footer svg{width:16px;flex-shrink:0}
+@media(max-height:760px){dialog:has(.lesson) article{padding:12px 18px}.lesson pre{font-size:13px;line-height:1.4;margin:9px 0}.lesson dl{gap:6px;margin:10px 0}.lesson footer{padding-top:10px}}

@@ -5,7 +5,8 @@ test("game", async ({ page }) => {
     if (m.type() === "error") console.log(m.text().slice(0, 200));
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("http://127.0.0.1:4173/");
+  await page.goto("http://127.0.0.1:4185/");
+  await page.getByRole("button", { name: "Got it" }).click();
   await page.waitForTimeout(1200);
   await page.screenshot({ path: test.info().outputPath("initial.png") });
   const btn = (name: string) => page.getByRole("button", { name, exact: true });
@@ -20,6 +21,7 @@ test("game", async ({ page }) => {
   await page.getByLabel("Playback speed").press("End");
   await btn("Run").click();
   await btn("Next level").click({ timeout: 8000 });
+  await btn("Got it").click();
   await expect(page.locator("h1")).toHaveText("Around the Bend");
   await expect(page.locator("small")).toHaveText("Saved");
   await page.reload();
@@ -45,7 +47,8 @@ test("game", async ({ page }) => {
   await expect(page.getByLabel("Map name")).toHaveValue("My challenge copy");
 });
 test("interruption and restrictions", async ({ page }) => {
-  await page.goto("http://127.0.0.1:4173/");
+  await page.goto("http://127.0.0.1:4185/");
+  await page.getByRole("button", { name: "Got it" }).click();
   const btn = (name: string) => page.getByRole("button", { name, exact: true });
   const code = async (s: string) => {
     await page.locator(".cm-content").click();
@@ -72,12 +75,31 @@ test("interruption and restrictions", async ({ page }) => {
     timeout: 9000,
   });
   await btn("Sandbox").click();
-  await page
-    .locator("[type=file]")
-    .setInputFiles({
-      name: "map.json",
-      mimeType: "application/json",
-      buffer: Buffer.from('{"version":1,"code":"move()"}'),
-    });
+  await page.locator("[type=file]").setInputFiles({
+    name: "map.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"version":1,"code":"move()"}'),
+  });
   await expect(page.getByRole("alert")).toContainText("Invalid map");
+});
+test("tutorial opens once, can be reopened, and never edits code", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("http://127.0.0.1:4185/");
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText("turn_right()");
+  await page.screenshot({ path: test.info().outputPath("lesson.png") });
+  await modal.getByText("Two tiles").click();
+  await expect(modal).toContainText("Take another look");
+  await modal.getByText("One tile", { exact: true }).click();
+  await expect(modal).toContainText("Correct!");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await expect(page.locator("small")).toHaveText("Saved");
+  await page.reload();
+  await page.getByRole("button", { name: "Tutorial" }).click();
+  await expect(modal).toBeVisible();
+  await modal.getByText("Got it").click();
+  await expect(page.locator(".cm-content")).toContainText("move()");
 });

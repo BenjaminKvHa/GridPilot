@@ -12,8 +12,13 @@ import {
   type Board,
   type Pose,
 } from "./game";
-type Entry = { board: Board; code: string };
+import { navigate, type Result } from "./navigation";
+import type { Table } from "./rules";
+type Entry = { board: Board; code: string; rule?: string; auto?: boolean };
 export type Save = {
+  seenLessons?: Record<number, boolean>;
+  cleared?: Record<number, { solution: string; best: number }>;
+  verified?: Record<number, { solution: string; results: Result[] }>;
   completed: Record<
     number,
     {
@@ -54,6 +59,7 @@ const warn = () =>
     ready: true,
   });
 get<Save>("gridpilot1")
+  .then(async (current) => current ?? (await get<Save>("roverlab1")))
   .then((save) => useData.setState({ save: save ?? initial, ready: true }))
   .catch(warn);
 export function save(changes: Partial<Save>) {
@@ -76,6 +82,8 @@ type Run = {
   vars: [string, unknown][];
   logs: string[];
   tab: string;
+  decision: number | null;
+  stepping: boolean;
 };
 const fresh = (b: Board): Run => ({
   status: "Ready",
@@ -88,6 +96,8 @@ const fresh = (b: Board): Run => ({
   trail: [],
   logs: ["Ready to run."],
   tab: "Console",
+  decision: null,
+  stepping: false,
 });
 export const useRun = create<Run>(() => fresh(levels[0].board));
 const update = useRun.setState;
@@ -100,6 +110,7 @@ export function stop() {
   clearTimeout(timer);
   worker?.terminate();
   worker = undefined;
+  playback = undefined;
   busy = false;
 }
 export function reset(b: Board) {
@@ -108,7 +119,7 @@ export function reset(b: Board) {
 }
 export function pause() {
   clearTimeout(timer);
-  update({ status: "Paused" });
+  update({ status: "Paused", stepping: false });
 }
 function log(...more: string[]) {
   let arr = useRun.getState().logs.concat(more).slice(-500),
@@ -128,6 +139,7 @@ function error(msg: string) {
   update({
     tab: "Console",
     status: "Error",
+    stepping: false,
     line: Number(msg.match(/^Line (\d+)/)?.[1] ?? 0),
   });
 }
@@ -262,9 +274,15 @@ export function run(board: Board, code: string, level: number, step = false) {
 export function addMap(
   board = empty(),
   code = "# Write your navigation algorithm\n",
+  options?: Entry,
 ) {
   const id = crypto.randomUUID();
-  save({ maps: { ...useData.getState().save.maps, [id]: { board, code } } });
+  save({
+    maps: {
+      ...useData.getState().save.maps,
+      [id]: { ...options, board, code },
+    },
+  });
   return id;
 }
 
@@ -283,4 +301,77 @@ export function drive(board: Board, action: (typeof actions)[number]) {
   } catch (e) {
     error((e as Error).message);
   }
+}
+
+type Playback = ReturnType<typeof navigate>;
+let playback: Playback | undefined;
+function recordClear(level: number, solution: string, moves: number) {
+  const { cleared } = useData.getState().save;
+  save({
+    cleared: {
+      ...cleared,
+      [level]: {
+        solution,
+        best: Math.min(moves, cleared?.[level]?.best ?? Infinity),
+      },
+    },
+  });
+}
+export function runRule(board: Board, table: Table, step = false) {
+  if (useRun.getState().stepping) return;
+  if (!playback) {
+    const tab = useRun.getState().tab;
+    reset(board);
+    try {
+      validate(board);
+    } catch (e) {
+      error((e as Error).message);
+      return;
+    }
+    playback = navigate(board, table);
+    update({ tab, logs: ["Rule started."] });
+  }
+  const current = playback;
+  update({ status: "Running", stepping: step });
+  function advance() {
+    if (current !== playback) return;
+    const next = current.next();
+    if (next.done) {
+      const result = next.value;
+      if (result.error) {
+        error(result.error);
+        return;
+      }
+      stop();
+      log("Finish reached!");
+      const { level, drafts } = useData.getState().save;
+      // Optional variants and sandbox boards cannot grant campaign progress.
+      if (board === levels[level].board)
+        recordClear(
+          level,
+          drafts["rule-" + level] ?? levels[level].code,
+          result.moves,
+        );
+      update({ status: "Complete", stepping: false, decision: null, line: 0 });
+      return;
+    }
+    const { action, line, index, p, stats, last, terminal } = next.value,
+      state = useRun.getState();
+    const trail =
+      action === "move" &&
+      !state.trail.some((t) => t.x === state.p.x && t.y === state.p.y)
+        ? [...state.trail, state.p]
+        : state.trail;
+    update({ ...stats, p, trail, line, decision: index });
+    log("Decision " + stats.steps + " · Line " + line + " › " + action + "()");
+    timer = window.setTimeout(() => {
+      if (current !== playback) return;
+      if (step && last && !terminal) {
+        update({ status: "Paused", stepping: false, decision: null });
+        return;
+      }
+      advance();
+    }, 460 / useData.getState().save.speed);
+  }
+  advance();
 }

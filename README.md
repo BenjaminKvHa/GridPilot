@@ -10,7 +10,7 @@ Run `npm test` for interpreter and simulation tests. After building, use `npx pl
 
 ## Play
 
-A movement advances one tile. A turn rotates 90 degrees. Sensors check adjacent tiles relative to the rover. Reach the flag to stop immediately. Code changes reset playback. Run always restarts a finished program. Step executes one statement or loop test. Use the Variables tab for local values. The camera supports drag, secondary drag and scroll. Control or Command + Enter toggles playback, F10 steps and Escape pauses. In sandbox test mode, click the maze before using arrow keys to drive manually.
+A movement advances one tile. A turn rotates 90 degrees. Sensors check adjacent tiles relative to the rover. Reach the flag to stop immediately. Code changes reset playback. Run always restarts a finished program. In script mode, Step executes one statement or loop test. Use the Variables tab for local values. The camera supports drag, secondary drag and scroll. Control or Command + Enter toggles playback, F10 steps and Escape pauses. In sandbox script mode, click the maze before using arrow keys to drive manually.
 
 Try this for the first level.
 
@@ -26,7 +26,25 @@ turn_right()
 travel(3)
 ```
 
-## Python subset
+## Autonomous navigation
+
+Levels 1–3 use Python scripts. Levels 4–12 require one sensor-only rule. In Sandbox, choose **Test map** and switch between Python script and Autonomous. Each mode keeps its own draft. Older campaign code remains available in **Saved code** and previous unlocks are preserved.
+
+```python
+def navigate():
+    if front_clear():
+        move()
+    else:
+        turn_left()
+```
+
+The game calls navigate() repeatedly. Use left_clear(), front_clear(), right_clear(), and, or, not, if, elif, else and an optional bare return. Test sensors before acting. A decision may turn up to twice and optionally move once. A turn never moves the rover on its own. Step animates one decision. The Decisions panel previews all eight sensor combinations. Hover over a decision for its source lines.
+
+**Run** plays the current map. Reach the flag to unlock the next level. Each level opens a short tutorial on the first visit. Reopen it using **Tutorial** for an example and an optional question. The simulator stops on collision, an empty decision or a repeated position and heading at a decision boundary. Arbitrary sandbox maps are not guaranteed to admit memoryless solutions.
+
+The worker checks and compiles a bounded decision table. Playback and verification use the same simulation generator. No coordinates, draft history, map index, counters or writable state are available to the rule. Tests search sensor tables for a shared solution for each set of five maps. Map fixtures and saves are local and can be inspected or altered by the browser owner.
+
+## Script mode Python subset
 
 Use move(), turn_left(), turn_right(), front_clear(), left_clear(), right_clear(), at_goal() and print(). Use simple variable names and decimal integers, booleans, plain quoted strings, arithmetic (+ - * / // %), comparisons, boolean operators, if/elif/else, while, for with range, break, continue and top-level functions with positional arguments and return. Use a separate comparison on each side of and. Numbers use JavaScript precision with safe magnitude limits. This is a teaching interpreter with a smaller grammar and different error handling from CPython.
 

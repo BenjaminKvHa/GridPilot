@@ -13,7 +13,6 @@ type Props = {
   duration: number;
   camera: string;
   control: { op: string; id: number };
-  angle: (a: number) => void;
 };
 const up = new T.Vector3(0, 1, 0);
 function Terrain({ board }: { board: Board }) {
@@ -413,7 +412,7 @@ function Rover({ p, board, beams, duration }: Props) {
     </group>
   );
 }
-function Rig({ board, p, camera, control, angle }: Props) {
+function Rig({ board, p, camera, control }: Props) {
   const { camera: cam, gl, size, invalidate } = useThree(),
     orbit = useMemo(() => new OrbitControls(cam, gl.domElement), [cam, gl]);
   useEffect(() => {
@@ -469,7 +468,6 @@ function Rig({ board, p, camera, control, angle }: Props) {
       cam.position.add(delta);
     }
     orbit.update();
-    angle(Math.round((-orbit.getAzimuthalAngle() * 180) / Math.PI));
   });
   return null;
 }

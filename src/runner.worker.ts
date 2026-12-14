@@ -1,10 +1,15 @@
+import { compileRule } from "./rules";
 import { program, limits } from "./python";
 let gen: ReturnType<typeof program>,
   elapsed = 0,
   pending: ReturnType<ReturnType<typeof program>["next"]> | undefined;
-self.onmessage = ({ data: { code, input, step } }) => {
+self.onmessage = ({ data: { code, input, step, autonomous } }) => {
   const begin = performance.now();
   try {
+    if (autonomous) {
+      self.postMessage({ table: compileRule(code) });
+      return;
+    }
     if (code !== undefined) {
       gen = program(code, input);
       pending = gen.next();

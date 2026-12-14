@@ -131,17 +131,3 @@ it("solves wall follower with the documented strategy", () => {
     ).win,
   ).toBe(true);
 });
-it("supports a repeated staircase", () => {
-  expect(
-    play(
-      `for i in range(3):
-    move()
-    move()
-    turn_left()
-    move()
-    move()
-    turn_right()`,
-      levels[7].board,
-    ).win,
-  ).toBe(true);
-});

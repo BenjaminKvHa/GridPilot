@@ -105,106 +105,173 @@ export function empty(w = 15, h = 15): Board {
 export const chapters = [
   "First Steps",
   "Making Decisions",
-  "Automation",
+  "Navigation Rules",
   "Autonomous Navigation",
 ];
-export const levels = [
+const tutorials = [
   [
     "First Steps",
     "Navigate the rover to the green finish tile.",
-    "Move forward three times, turn left and move four tiles. Turn right and move three more times.",
     "#########/#C.....F#/#..#.##.#/#R.#..#.#/#..#.##C#/#>...#R.#/#########",
-    `# Move forward three tiles
-move()
-move()
-move()
-
-# Turn toward the finish
-turn_left()
-
-# Continue your route here
-`,
+    "move()\nmove()\n\n# Add your next command here\n",
   ],
   [
     "Around the Bend",
     "Turn twice to reach the flag.",
-    "Head north, east and then south.",
     "#C#######/#.......#/#.#####.#/#.#R..#.#/#.#.C.#F#/#^#...###/#########",
     "move()\n# Keep going until the bend\n",
   ],
   [
     "Switchback",
     "Plan your turns through the switchback.",
-    "Travel east, north, west, north, then east.",
     "#########/#......F#/#.#######/#......C#/######.##/#>.....##/#########",
     "move()\nmove()\n",
   ],
-  [
-    "Look Ahead",
-    "Check the path before moving.",
-    "At a wall, turn left. Repeat your decision until the flag.",
-    "########/#....F##/#.###.##/#.###.##/#>....##/########",
-    "if front_clear():\n    move()\nelse:\n    turn_left()\n",
-  ],
-  [
-    "Right of Way",
-    "Find the right turn before the crates.",
-    "Check right_clear() before each move.",
-    "#########/#>.....C#/####.####/#R##.####/####...F#/#########",
-    "if right_clear():\n    turn_right()\nmove()\n",
-  ],
-  [
-    "Fork in the Road",
-    "Choose a route past a dead end.",
-    "Look left at the first fork and turn right at the wall.",
-    "#########/#C#....F#/###.###.#/#>....#R#/#####C###/#########",
-    "if left_clear():\n    turn_left()\nelif front_clear():\n    move()\n",
-  ],
-  [
-    "Cruise Control",
-    "Use a loop to cross the long corridor.",
-    "Walk while the front is clear, turn left, then repeat.",
-    "############/#R....#...F#/#####.####.#/#C###.####.#/#>.........#/############",
-    "while front_clear():\n    move()\n",
-  ],
-  [
-    "Staircase",
-    "Use range to climb three steps.",
-    "Repeat two moves east and two north three times.",
-    "#########/#C#####F#/#######.#/#####...#/#####.###/###...###/###.#####/#>..#####/#########",
-    "for i in range(3):\n    move()\n    move()\n    turn_left()\n",
-  ],
-  [
-    "Reusable Routes",
-    "Create a function for straight stretches.",
-    "Alternate walk() and right turns to follow the spiral.",
-    "#########/#>......#/#######.#/##....#.#/##.##F#.#/##.####.#/##......#/#########",
-    "def walk():\n    while front_clear():\n        move()\n\nwalk()\n",
-  ],
-  [
-    "Wall Follower",
-    "Follow the wall through the maze.",
-    "Try turning right when possible, otherwise go forward or turn left.",
-    "###########/#.....#..F#/#.###.#.###/#.#C#...#R#/#.#.#####.#/#...#.....#/#^###.###.#/###########",
-    "while not at_goal():\n    if front_clear():\n        move()\n    else:\n        turn_right()\n",
-  ],
-  [
-    "Detour",
-    "Navigate around islands of walls.",
-    "Track turns with a counter or divide the path into segments.",
-    "###########/#...#....F#/#.#.#.###.#/#.#...#C#.#/#.#####.#.#/#.....#...#/#.###.###.#/#>..#.....#/###########",
-    "steps = 0\nwhile front_clear():\n    move()\n    steps += 1\n",
-  ],
-  [
-    "Final Circuit",
-    "Combine sensors, functions and loops to reach the last flag.",
-    "Trace the route through the center before writing your algorithm.",
-    "#############/#...#.....#F#/#.#.#.###.#.#/#.#...#C#...#/#.#####.###.#/#...#...#...#/###.#.###.###/#...#.....#R#/#^###########/#############",
-    "def advance():\n    if front_clear():\n        move()\n\nadvance()\n",
-  ],
-].map(([name, objective, hint, map, code]) => ({
+].map(([name, objective, map, code]) => ({
   board: { name, version: 1 as const, rows: map.split("/") },
   objective,
-  hint,
   code,
 }));
+export const starter =
+  "def navigate():\n    if front_clear():\n        move()\n    else:\n        turn_left()\n";
+const lessons = [
+  ["Look Ahead", "Detect walls and turn when the path ends."],
+  ["Choose a Direction", "Use the side sensors to choose a clear turn."],
+  ["Fork in the Road", "Pick a direction when several paths are open."],
+  ["Dead Ends", "Recover when all three sensors are blocked."],
+  ["Intersections", "Use consistent priorities at four-way crossings."],
+  ["Wall Follower", "Keep one side of the rover next to a wall."],
+  ["The Labyrinth", "Follow your rule through longer corridors and branches."],
+  ["Changing Paths", "Adapt to different starting directions and junctions."],
+  [
+    "Autonomous Mastery",
+    "Use one sensor rule to reach the flag in the final maze.",
+  ],
+];
+// Fixed blueprints keep a failed challenge reproducible. Each digit carves
+// one tile north, east, south or west. Branches attach at a path offset.
+function course(stage: number, v: number): Board {
+  const paths = [
+    ["111000", "11110000", "110000", "11111000", "111000033"],
+    ["1100011", "11100111", "110001111", "111100011", "11100011100"],
+    ["1111000", "1110000", "11111000", "11110000", "111111000"],
+    ["11110000111", "111000011", "1111100011", "11110001111", "11111100011"],
+    [
+      "11110000111",
+      "111000001111",
+      "11111000011",
+      "11110001111",
+      "11111100001111",
+    ],
+  ];
+  const cells = new Set<string>();
+  const key = (x: number, y: number) => x + "," + y;
+  let end = [0, 0];
+  if (stage < 5) {
+    const path = paths[stage][v],
+      points = [[0, 0]];
+    function carve([x, y]: number[], d: number) {
+      const next = [x + dirs[d][0], y + dirs[d][1]];
+      cells.add(key(next[0], next[1]));
+      return next;
+    }
+    cells.add("0,0");
+    for (const d of path) points.push(carve(points.at(-1)!, +d));
+    end = points.at(-1)!;
+    const corner = path.indexOf("0");
+    if (stage >= 2) {
+      let q = points[corner];
+      for (let j = 0; j < 2 + (v % 2); j++) q = carve(q, 1);
+    }
+    if (stage >= 3) {
+      let q = points[2];
+      for (let j = 0; j < 2 + (v % 3); j++) q = carve(q, 2);
+    }
+    if (stage === 4) {
+      const q = carve(points[2], 0);
+      carve(q, 0);
+      const t = carve(points[corner + 2], 3);
+      carve(t, 3);
+    }
+  } else {
+    // Grow a spanning tree from a forced one-exit start. A wall follower
+    // can traverse every branch, regardless of the initial orientation.
+    let seed = stage * 1031 + v * 137;
+    const random = () => {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const w = stage - 1 + (v % 2),
+      h = stage - 2 + (v % 3 === 2 ? 1 : 0);
+    cells.add("0,0");
+    cells.add("1,0");
+    cells.add("2,0");
+    const frontier = [[2, 0]],
+      distance = new Map([["2,0", 2]]);
+    let best = 0;
+    while (frontier.length) {
+      const i =
+        random() < 0.54
+          ? frontier.length - 1
+          : Math.floor(random() * frontier.length);
+      const [x, y] = frontier[i];
+      const options = dirs
+        .map(([a, b]) => [x + 2 * a, y + 2 * b])
+        .filter(
+          ([a, b]) =>
+            a >= 0 && b >= 0 && a < 2 * w && b < 2 * h && !cells.has(key(a, b)),
+        );
+      if (!options.length) {
+        frontier.splice(i, 1);
+        continue;
+      }
+      const [a, b] = options[Math.floor(random() * options.length)];
+      cells.add(key((x + a) / 2, (y + b) / 2));
+      cells.add(key(a, b));
+      const d = distance.get(key(x, y))! + 2;
+      distance.set(key(a, b), d);
+      if (d > best) {
+        best = d;
+        end = [a, b];
+      }
+      frontier.push([a, b]);
+    }
+  }
+  const points = [...cells].map((s) => s.split(",").map(Number));
+  const minX = Math.min(...points.map((p) => p[0])) - 1,
+    maxX = Math.max(...points.map((p) => p[0])) + 1;
+  const minY = Math.min(...points.map((p) => p[1])) - 1,
+    maxY = Math.max(...points.map((p) => p[1])) + 1;
+  const rows: string[] = [];
+  for (let y = minY; y <= maxY; y++) {
+    let row = "";
+    for (let x = minX; x <= maxX; x++) {
+      const decor = (x * 19 + y * 31 + stage * 7 + v * 13) % 11;
+      row +=
+        x === 0 && y === 0
+          ? [">", "v", "^", ">", "<"][v]
+          : x === end[0] && y === end[1]
+            ? "F"
+            : cells.has(key(x, y))
+              ? "."
+              : x > minX && y > minY && x < maxX && y < maxY && decor === 0
+                ? "C"
+                : x > minX && y > minY && x < maxX && y < maxY && decor === 1
+                  ? "R"
+                  : "#";
+    }
+    rows.push(row);
+  }
+  return { name: v ? "Challenge 0" + v : lessons[stage][0], version: 1, rows };
+}
+export const courses = lessons.map((_, stage) =>
+  Array.from({ length: 5 }, (_, v) => course(stage, v)),
+);
+export const levels = [
+  ...tutorials,
+  ...lessons.map(([, objective], stage) => ({
+    board: courses[stage][0],
+    objective,
+    code: "def navigate():\n    if front_clear():\n        move()\n    # What if the path is blocked?\n",
+  })),
+];

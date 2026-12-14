@@ -1,0 +1,49 @@
+# GridPilot
+
+Write a navigation program, watch the rover move and solve 12 campaign mazes. Sandbox supports named maps and version 1 JSON map files. No backend is required. Use a desktop browser with WebGL 2 and IndexedDB enabled.
+
+## Local development
+
+Use Node 24 and npm. Run `npm ci` and `npm run dev`. Use `npm run build` followed by `npm run preview -- --host 127.0.0.1` to serve the production build on port 4173. Each origin has its own local saves.
+
+Run `npm test` for interpreter and simulation tests. After building, use `npx playwright install chromium firefox webkit` and `npm run e2e` for browser tests. The chrome project also expects installed Google Chrome. Use `npm run e2e -- --project=chromium` to test only bundled Chromium.
+
+## Play
+
+A movement advances one tile. A turn rotates 90 degrees. Sensors check adjacent tiles relative to the rover. Reach the flag to stop immediately. Code changes reset playback. Run always restarts a finished program. Step executes one statement or loop test. Use the Variables tab for local values. The camera supports drag, secondary drag and scroll. Control or Command + Enter toggles playback, F10 steps and Escape pauses. In sandbox test mode, click the maze before using arrow keys to drive manually.
+
+Try this for the first level.
+
+```python
+def travel(n):
+    for i in range(n):
+        move()
+
+travel(3)
+turn_left()
+travel(4)
+turn_right()
+travel(3)
+```
+
+## Python subset
+
+Use move(), turn_left(), turn_right(), front_clear(), left_clear(), right_clear(), at_goal() and print(). Use simple variable names and decimal integers, booleans, plain quoted strings, arithmetic (+ - * / // %), comparisons, boolean operators, if/elif/else, while, for with range, break, continue and top-level functions with positional arguments and return. Use a separate comparison on each side of and. Numbers use JavaScript precision with safe magnitude limits. This is a teaching interpreter with a smaller grammar and different error handling from CPython.
+
+## Sandbox and storage
+
+Maps have exactly three fields. For example
+
+```json
+{"version":1,"name":"Corner","rows":["#####","#..F#","#.#.#","#>..#","#####"]}
+```
+
+Use period for floor, # for wall, C for crate, R for rock, F for finish and one rover from ^ > v <. Dimensions must be 5–50 on each axis. Import and play require a reachable finish. Local drafts may be unfinished. Layout export excludes programs, so copy important code separately before clearing browser data.
+
+## Isolation and deployment
+
+Serve dist at the site root over HTTPS. Apply public/_headers on hosts with header support. The build embeds an additional CSP in the HTML and bundles the trusted interpreter into a dedicated blob worker that inherits the document policy. Production disables outgoing connections. Development allows Vite's local reload connection. Do not deploy the development server.
+
+Only trusted TypeScript executes in the worker. Lezer parses source, an allowlist checks it before stepping and a generator evaluates supported nodes using primitive values and scoped maps. The main thread sends only program text, controls and sensor booleans. It checks events and calculates collisions and completion independently. Reset destroys the worker.
+
+Limits include 32 KiB source, 100,000 interpreter instructions, 10,000 actions, 32 call frames, 64 syntax levels, 256 variable slots, 4,096-character strings and five seconds of worker computation. Output is capped at 500 lines and 64 KiB. A watchdog stops unresponsive workers. These are application limits, not an operating-system memory quota. Review changes to the interpreter and CSP before exposing new capabilities. Client-side progress is editable by its owner.

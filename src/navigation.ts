@@ -1,4 +1,12 @@
-import { act, start, sense, type Board, type Pose } from "./game";
+import {
+  layoutKey,
+  fallMessage,
+  act,
+  start,
+  sense,
+  type Board,
+  type Pose,
+} from "./game";
 import { mask, type Command, type Table } from "./rules";
 import { limits } from "./python";
 export type Result = {
@@ -20,8 +28,8 @@ export function* navigate(b: Board, table: Table): Generator<Frame, Result> {
     moves = 0,
     turns = 0,
     steps = 0;
-  const poseKey = (p: Pose) => (p.y * 50 + p.x) * 4 + p.d;
-  const seen = new Set<number>();
+  const poseKey = (p: Pose) => (p.y * 50 + p.x) * 4 + p.d + ":" + layoutKey(p);
+  const seen = new Set<string>();
   function failure(error: string) {
     return { moves, turns, steps, error };
   }
@@ -29,10 +37,10 @@ export function* navigate(b: Board, table: Table): Generator<Frame, Result> {
     const key = poseKey(p);
     if (seen.has(key))
       return failure(
-        "Navigation loop detected. Same tile, same heading, same decision. Try a different priority at intersections.",
+        "Navigation loop detected. Same tile, heading and box positions. Try a different priority at intersections.",
       );
     seen.add(key);
-    const index = mask(sense(b, p)),
+    const index = mask(sense(b, p), table.length),
       { commands, cost } = table[index];
     if (!commands.length)
       return failure(
@@ -46,12 +54,8 @@ export function* navigate(b: Board, table: Table): Generator<Frame, Result> {
         return failure("Action limit reached.");
       try {
         p = act(b, p, cmd.action);
-      } catch {
-        return failure(
-          "Line " +
-            cmd.line +
-            ": Path blocked. Check the direction before moving.",
-        );
+      } catch (err) {
+        return failure("Line " + cmd.line + ": " + (err as Error).message);
       }
       if (cmd.action === "move") moves++;
       else turns++;
@@ -62,9 +66,11 @@ export function* navigate(b: Board, table: Table): Generator<Frame, Result> {
         p,
         index,
         last,
-        terminal: last && (seen.has(poseKey(p)) || sense(b, p).at_goal),
+        terminal:
+          !!p.fallen || (last && (seen.has(poseKey(p)) || sense(b, p).at_goal)),
         stats,
       };
+      if (p.fallen) return failure("Line " + cmd.line + ": " + fallMessage);
       if (sense(b, p).at_goal) return stats;
     }
   }

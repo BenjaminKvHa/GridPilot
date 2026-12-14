@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import Runner from "./runner.worker?worker&inline";
-import { validTable, warning, type Table } from "./rules";
+import { walkable } from "./game";
+import { readings, validTable, warning, type Table } from "./rules";
 type Preview = { code: string; table?: Table; error?: string };
 export function usePreview(code: string, enabled: boolean) {
   const [result, set] = useState<Preview>();
@@ -78,6 +79,7 @@ export function Decisions({
         {preview?.error ?? "Checking rule…"}
       </p>
     );
+  const size = preview.table.length;
   return (
     <table className="rules">
       <thead>
@@ -90,7 +92,7 @@ export function Decisions({
       </thead>
       <tbody>
         {preview.table.map((row, i) => {
-          const note = warning(row, i);
+          const note = warning(row, i, size);
           return (
             <tr
               key={i}
@@ -103,13 +105,25 @@ export function Decisions({
               }
               aria-current={i === index}
             >
-              {[4, 2, 1].map((bit) => (
-                <td key={bit}>
-                  <span className={bit & i ? "yes" : "no"}>
-                    {bit & i ? "Clear" : "Blocked"}
-                  </span>
-                </td>
-              ))}
+              {size !== 8
+                ? readings(i).map((t, k) => (
+                    <td key={k}>
+                      <span
+                        className={
+                          t === "box" ? "boxText" : walkable(t) ? "yes" : "no"
+                        }
+                      >
+                        {t[0].toUpperCase() + t.slice(1)}
+                      </span>
+                    </td>
+                  ))
+                : [4, 2, 1].map((bit) => (
+                    <td key={bit}>
+                      <span className={bit & i ? "yes" : "no"}>
+                        {bit & i ? "Clear" : "Blocked"}
+                      </span>
+                    </td>
+                  ))}
               <td
                 title={row.commands
                   .map((c) => "Line " + c.line + " · " + c.action + "()")
@@ -125,7 +139,11 @@ export function Decisions({
                       })[c.action],
                   )
                   .join(" → ")}
-                {note && <strong className="bad"> ⚠ {note}</strong>}
+                {note === "Push" ? (
+                  <strong className="boxText"> · Push</strong>
+                ) : (
+                  note && <strong className="bad"> ⚠ {note}</strong>
+                )}
               </td>
             </tr>
           );

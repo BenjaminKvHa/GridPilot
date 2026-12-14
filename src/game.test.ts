@@ -38,9 +38,15 @@ for (const { board, code } of levels)
       const key = JSON.stringify(p);
       if (seen.has(key)) continue;
       seen.add(key);
-      for (const a of ["move", "turn_left", "turn_right"] as const)
-        if (a !== "move" || sense(board, p).front_clear)
-          queue.push([act(board, p, a), s + a + "()\n"]);
+      for (const a of ["move", "turn_left", "turn_right"] as const) {
+        let next;
+        try {
+          next = act(board, p, a);
+        } catch {
+          continue;
+        }
+        if (!next.fallen) queue.push([next, s + a + "()\n"]);
+      }
     }
     throw Error("No solution");
   });

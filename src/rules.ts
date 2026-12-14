@@ -1,17 +1,44 @@
-import { actions, sensors, type Action, type Sense } from "./game";
+import {
+  actions,
+  sensors,
+  tileSensors,
+  tiles,
+  walkable,
+  type Tile,
+  type Action,
+  type Sense,
+} from "./game";
 import { parse, limits, type Node } from "./python";
 export type Command = { action: Action; line: number };
 export type Decision = { commands: Command[]; cost: number };
 export type Table = Decision[];
-export function mask(s: Sense) {
+export const detailedCount = tiles.length ** 3;
+export function readings(index: number): Tile[] {
+  return [tiles.length ** 2, tiles.length, 1].map(
+    (power) => tiles[Math.floor(index / power) % tiles.length],
+  );
+}
+export function mask(s: Sense, size = 8) {
+  if (size === detailedCount)
+    return tileSensors.reduce(
+      (i, key) => i * tiles.length + tiles.indexOf(s[key]),
+      0,
+    );
+
   return +s.left_clear * 4 + +s.front_clear * 2 + +s.right_clear;
 }
-export function warning(row: Decision, index: number) {
+export function warning(row: Decision, index: number, size = 8) {
   if (!row.commands.length) return "No action";
   let heading = 0;
   for (const { action } of row.commands) {
-    if (action === "move" && heading !== 2 && !(index & [2, 1, 0, 4][heading]))
-      return "Blocked move";
+    if (action === "move" && heading !== 2) {
+      const direction = [1, 2, -1, 0][heading];
+      if (size === 8) return index & (4 >> direction) ? "" : "Check tile";
+      const t = readings(index)[direction];
+      if (t === "edge") return "Fall";
+      if (t === "box") return "Push";
+      if (!walkable(t)) return "Blocked move";
+    }
     heading = (heading + (action === "turn_left" ? 3 : 1)) % 4;
   }
   return "";
@@ -19,7 +46,7 @@ export function warning(row: Decision, index: number) {
 export function validTable(t: unknown): t is Table {
   return (
     Array.isArray(t) &&
-    t.length === 8 &&
+    (t.length === 8 || t.length === detailedCount) &&
     t.every(
       (row) =>
         Number.isInteger(row?.cost) &&
@@ -57,6 +84,7 @@ export function compileRule(code: string): Table {
   function tick() {
     if (--budget < 0) throw Error("Rule instruction limit exceeded.");
   }
+  let detailed = false;
   type Test = (index: number) => boolean;
   function condition(n: Node): Test {
     const [a, b] = n.c;
@@ -65,8 +93,29 @@ export function compileRule(code: string): Table {
       if (bit >= 0 && bit < 3)
         return (i) => {
           tick();
-          return !!(i & (4 >> bit));
+          return detailed ? walkable(readings(i)[bit]) : !!(i & (4 >> bit));
         };
+    }
+    if (n.kind === "binary" && (n.text === "==" || n.text === "!=")) {
+      const [call, literal] = a.kind === "CallExpression" ? [a, b] : [b, a];
+      const side = tileSensors.findIndex((s) => s === call.c[0]?.text);
+      const label = literal.text.slice(1, -1);
+      if (
+        call.kind !== "CallExpression" ||
+        call.c.length !== 1 ||
+        side < 0 ||
+        literal.kind !== "String" ||
+        !tiles.some((t) => t === label)
+      )
+        fail(
+          n,
+          'Compare a tile sensor with "clear", "box", "wall", "edge", "plate" or "door".',
+        );
+      detailed = true;
+      return (i) => {
+        tick();
+        return (readings(i)[side] === label) === (n.text === "==");
+      };
     }
     if (n.kind === "unary" && n.text === "not") {
       const test = condition(a);
@@ -85,7 +134,7 @@ export function compileRule(code: string): Table {
     }
     fail(
       n,
-      "Use only left_clear(), front_clear(), right_clear() and boolean operators.",
+      'Check a clear sensor or compare a tile, for example front_tile() == "box".',
     );
   }
   type State = { index: number; commands: Command[]; tested: boolean };
@@ -154,12 +203,15 @@ export function compileRule(code: string): Table {
       });
   }
   const decide = block(fn.c[3], false);
-  const table = Array.from({ length: 8 }, (_, index) => {
-    const before = budget,
-      s: State = { index, commands: [], tested: false };
-    decide(s);
-    return { commands: s.commands, cost: before - budget };
-  });
+  const table = Array.from(
+    { length: detailed ? detailedCount : 8 },
+    (_, index) => {
+      const before = budget,
+        s: State = { index, commands: [], tested: false };
+      decide(s);
+      return { commands: s.commands, cost: before - budget };
+    },
+  );
   if (performance.now() - begin > limits.ms)
     throw Error("Rule compilation timed out.");
   return table;

@@ -3,6 +3,8 @@ import { create } from "zustand";
 import { get, set } from "idb-keyval";
 import {
   actions,
+  fallMessage,
+  plates,
   act,
   sense,
   start,
@@ -133,6 +135,19 @@ function log(...more: string[]) {
   }
   update({ logs: arr });
 }
+function notePush(b: Board, from: Pose, to: Pose) {
+  if (!to.boxes || from.boxes === to.boxes) return;
+  const dropped = to.boxes.some((id, i) => id < 0 && from.boxes?.[i] !== -1);
+  log(dropped ? "Box fell off the map." : "Pushed a box.");
+  const before = plates(b, from),
+    after = plates(b, to);
+  if (after.open !== before.open)
+    log(
+      after.open
+        ? "All plates covered. Doors opened."
+        : "Pressure plate released. Doors closed.",
+    );
+}
 function error(msg: string) {
   stop();
   log(msg);
@@ -230,6 +245,11 @@ export function run(board: Board, code: string, level: number, step = false) {
               : state.trail,
         });
         log("Line " + m.line + "  ›  " + m.action + "()");
+        notePush(board, state.p, p);
+        if (p.fallen) {
+          error("Line " + m.line + ": " + fallMessage);
+          return;
+        }
         if (sense(board, p).at_goal) {
           stop();
           log("Finish reached!");
@@ -298,6 +318,8 @@ export function drive(board: Board, action: (typeof actions)[number]) {
       status: sense(board, next).at_goal ? "Complete" : "Ready",
     });
     log("Manual › " + action + "()");
+    notePush(board, p, next);
+    if (next.fallen) error(fallMessage);
   } catch (e) {
     error((e as Error).message);
   }
@@ -364,6 +386,7 @@ export function runRule(board: Board, table: Table, step = false) {
         : state.trail;
     update({ ...stats, p, trail, line, decision: index });
     log("Decision " + stats.steps + " · Line " + line + " › " + action + "()");
+    notePush(board, state.p, p);
     timer = window.setTimeout(() => {
       if (current !== playback) return;
       if (step && last && !terminal) {

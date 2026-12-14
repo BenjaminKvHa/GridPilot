@@ -38,7 +38,7 @@ import {
 import { Decisions, usePreview } from "./Decisions";
 import { mask } from "./rules";
 import { Tutorial } from "./Tutorial";
-import { levels, chapters, sense, starter } from "./game";
+import { levels, chapters, sense, starter, plates, walkable } from "./game";
 import {
   runRule,
   useRun,
@@ -109,7 +109,7 @@ function Modal({
   );
 }
 const commands = [
-  ["move()", "Move forward one tile."],
+  ["move()", "Advance one tile, pushing one box if possible."],
   ["turn_left()", "Turn left 90°."],
   ["turn_right()", "Turn right 90°."],
   ["front_clear()", "Is the tile ahead clear?"],
@@ -151,7 +151,8 @@ function App() {
     save({ maps: { ...data.maps, [map]: { ...data.maps[map], auto: !auto } } });
     if (!auto) useRun.setState({ tab: "Decisions" });
   }
-  const scan = sense(b, r.p),
+  const pressure = plates(b, r.p),
+    scan = sense(b, r.p),
     running = r.status === "Running",
     logs = useRef<HTMLDivElement>(null);
   function change(s: string) {
@@ -369,6 +370,16 @@ function App() {
                     {r.status}
                   </span>
                   <span className="grow" />
+                  {pressure.total > 0 && (
+                    <span
+                      className={
+                        "pressure " + (pressure.open ? "unlocked" : "")
+                      }
+                    >
+                      Plates {pressure.occupied}/{pressure.total} ·{" "}
+                      {pressure.open ? "Open" : "Locked"}
+                    </span>
+                  )}
                   <div className="camera">
                     <Box />
                     {camera}
@@ -407,13 +418,23 @@ function App() {
                   <Radio />
                   Sensors
                 </span>
-                {[scan.left_clear, scan.front_clear, scan.right_clear].map(
-                  (ok, i) => (
+                {[scan.left_tile, scan.front_tile, scan.right_tile].map(
+                  (tile, i) => (
                     <div key={i}>
                       {[<ArrowLeft />, <ArrowUp />, <ArrowRight />][i]}
                       {["Left", "Front", "Right"][i]}
-                      <strong className={ok ? "clear" : "blocked"}>
-                        {ok ? "Clear" : "Blocked"}
+                      <strong
+                        className={
+                          tile === "box"
+                            ? "crate"
+                            : walkable(tile)
+                              ? "clear"
+                              : "blocked"
+                        }
+                      >
+                        {r.p.fallen
+                          ? "—"
+                          : tile[0].toUpperCase() + tile.slice(1)}
                       </strong>
                     </div>
                   ),
@@ -550,7 +571,7 @@ function App() {
                   {auto && r.tab === "Decisions" ? (
                     <Decisions
                       preview={preview}
-                      index={r.decision ?? mask(scan)}
+                      index={r.decision ?? mask(scan, preview?.table?.length)}
                     />
                   ) : r.tab === "Console" ? (
                     r.logs.map((s, i) => (
@@ -717,6 +738,24 @@ function App() {
                   {b}
                 </div>
               ))}
+              <h3>Boxes and edges</h3>
+              <p>
+                Use <code>left_tile()</code>, <code>front_tile()</code> or{" "}
+                <code>right_tile()</code> to read "clear", "box", "wall",
+                "plate", "door" or "edge". Rocks count as walls. An open door
+                reads "clear".
+              </p>
+              <pre>{'if front_tile() == "box":\n    move()'}</pre>
+              <p>
+                Clear checks include plates and open doors. A box reads as
+                occupied even when you can push it. Two boxes cannot move
+                together. A box can fall off an open edge. If the rover follows,
+                the run ends.
+              </p>
+              <p>
+                Keep a box on every gold plate to hold the doors open. Reset
+                restores the boxes.
+              </p>
               {auto ? (
                 <>
                   <h3>One decision at a time</h3>
@@ -732,8 +771,8 @@ function App() {
                     fresh readings. Variables and loops are unavailable.
                   </p>
                   <p>
-                    Use Decisions to review all eight inputs. A turn never moves
-                    the rover by itself.
+                    Use Decisions to review sensor combinations. A turn never
+                    moves the rover by itself.
                   </p>
                 </>
               ) : (
@@ -806,7 +845,7 @@ function App() {
                   >
                     Edit map
                   </button>
-                ) : n < 11 ? (
+                ) : n < levels.length - 1 ? (
                   <button className="primary" onClick={() => level(n + 1)}>
                     Next level <ChevronRight />
                   </button>

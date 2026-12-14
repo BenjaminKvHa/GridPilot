@@ -15,10 +15,12 @@ import { save, addMap, useData } from "./session";
 const tiles = [
   ["#", "Wall"],
   [".", "Floor"],
-  ["C", "Crate"],
+  ["C", "Box"],
   ["R", "Rock"],
   [">", "Rover"],
   ["F", "Finish"],
+  ["P", "Plate"],
+  ["D", "Door"],
   [".", "Eraser"],
 ];
 export function Sandbox({
@@ -253,7 +255,13 @@ export function Sandbox({
                     ? "◀▶▲▼"["<>^v".indexOf(v)]
                     : v === "F"
                       ? "⚑"
-                      : ""}
+                      : v === "C"
+                        ? "×"
+                        : v === "D"
+                          ? "▥"
+                          : v === "P"
+                            ? "◎"
+                            : ""}
                 </button>
               )),
             )}
@@ -266,8 +274,8 @@ export function Sandbox({
             </span>
           ) : (
             <>
-              <Check /> {saving ? "Saving…" : "Saved locally"} · Click or drag
-              to paint
+              <Check /> {saving ? "Saving…" : "Saved locally"} · Paint floor on
+              the border to create an open edge.
             </>
           )}
         </div>

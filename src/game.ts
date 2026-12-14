@@ -1,5 +1,11 @@
 export type Board = { version: 1; name: string; rows: string[] };
-export type Pose = { x: number; y: number; d: number };
+export type Pose = {
+  x: number;
+  y: number;
+  d: number;
+  boxes?: readonly number[];
+  fallen?: boolean;
+};
 export const dirs = [
   [0, -1],
   [1, 0],
@@ -7,45 +13,162 @@ export const dirs = [
   [-1, 0],
 ];
 export const faces = "^>v<";
+export const tileSensors = ["left_tile", "front_tile", "right_tile"] as const;
 export const sensors = [
   "left_clear",
   "front_clear",
   "right_clear",
   "at_goal",
+  ...tileSensors,
 ] as const;
-export type Sense = Record<(typeof sensors)[number], boolean>;
+export const tiles = ["wall", "clear", "box", "edge", "plate", "door"] as const;
+export type Tile = (typeof tiles)[number];
+export type Sense = {
+  left_clear: boolean;
+  front_clear: boolean;
+  right_clear: boolean;
+  at_goal: boolean;
+} & Record<(typeof tileSensors)[number], Tile>;
 export const actions = ["move", "turn_left", "turn_right"] as const;
 export type Action = (typeof actions)[number];
+export const fallMessage =
+  'The rover fell off the map. Check for "edge" before moving.';
+// Fixed stride for 50×50 maps. Crates retain their array slot when dropped.
+export const cell = (x: number, y: number) => 50 * y + x;
+export function positions(b: Board, token: string) {
+  const found: number[] = [];
+  b.rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; x++)
+      if (r[x] === token) found.push(cell(x, y));
+  });
+  return found;
+}
 export function start(b: Board): Pose {
   const y = b.rows.findIndex((r) => /[<>^v]/.test(r));
   if (y < 0) return { x: -1, y, d: 0 };
   const x = b.rows[y].search(/[<>^v]/);
-  return { x, y, d: faces.indexOf(b.rows[y][x]) };
+  return { x, y, d: faces.indexOf(b.rows[y][x]), boxes: positions(b, "C") };
 }
-function clear(b: Board, x: number, y: number) {
-  return /^[.<>^vF]$/.test(b.rows[y]?.[x] ?? "");
+export function plates(b: Board, p: Pose) {
+  const pads = positions(b, "P"),
+    boxes = new Set(p.boxes),
+    occupied = pads.filter((id) => boxes.has(id)).length;
+  return {
+    occupied,
+    total: pads.length,
+    open: !!pads.length && occupied === pads.length,
+  };
+}
+export const walkable = (t: Tile) => t === "clear" || t === "plate";
+function tile(b: Board, p: Pose, x: number, y: number): Tile {
+  const v = b.rows[y]?.[x];
+  if (!v) return "edge";
+  if (p.boxes?.includes(cell(x, y)) || (!p.boxes && v === "C")) return "box";
+  if (v === "#" || v === "R") return "wall";
+  if (v === "D" && !plates(b, p).open) return "door";
+  return v === "P" ? "plate" : "clear";
 }
 export function sense(b: Board, p: Pose): Sense {
-  const [left_clear, front_clear, right_clear] = [3, 0, 1].map((i) => {
+  const [left_tile, front_tile, right_tile] = [3, 0, 1].map((i) => {
     const [dx, dy] = dirs[(p.d + i) % 4];
-    return clear(b, p.x + dx, p.y + dy);
+    return tile(b, p, p.x + dx, p.y + dy);
   });
   return {
-    left_clear,
-    front_clear,
-    right_clear,
+    left_tile,
+    front_tile,
+    right_tile,
+    left_clear: walkable(left_tile),
+    front_clear: walkable(front_tile),
+    right_clear: walkable(right_tile),
     at_goal: b.rows[p.y]?.[p.x] === "F",
   };
 }
 export function act(b: Board, p: Pose, a: Action): Pose {
-  if (a === "move") {
-    if (!sense(b, p).front_clear)
-      throw Error("Path blocked. Check front_clear() before moving.");
-    const [dx, dy] = dirs[p.d];
-    return { ...p, x: p.x + dx, y: p.y + dy };
+  if (p.fallen) throw Error(fallMessage);
+  if (a === "turn_left" || a === "turn_right")
+    return { ...p, d: (p.d + (a === "turn_left" ? 3 : 1)) % 4 };
+  if (a !== "move") throw Error("Unknown action");
+  const [dx, dy] = dirs[p.d],
+    x = p.x + dx,
+    y = p.y + dy,
+    target = tile(b, p, x, y);
+  if (target === "edge") return { ...p, x, y, fallen: true };
+  if (target === "box") {
+    const beyond = tile(b, p, x + dx, y + dy);
+    if (!walkable(beyond) && beyond !== "edge")
+      throw Error(
+        "Box blocked. A push needs space beyond the box or an open edge.",
+      );
+    const boxes = [...(p.boxes ?? positions(b, "C"))];
+    boxes[boxes.indexOf(cell(x, y))] =
+      beyond === "edge" ? -1 : cell(x + dx, y + dy);
+    return { x, y, d: p.d, boxes };
   }
-  if (a !== "turn_left" && a !== "turn_right") throw Error("Unknown action");
-  return { ...p, d: (p.d + (a === "turn_left" ? 3 : 1)) % 4 };
+  if (target === "door")
+    throw Error("Door closed. Keep a box on every pressure plate.");
+  if (!walkable(target))
+    throw Error("Path blocked. Check front_clear() before moving.");
+  return { ...p, x, y };
+}
+export const layoutKey = (p: Pose) =>
+  (p.boxes ?? [])
+    .filter((id) => id >= 0)
+    .sort((a, b) => a - b)
+    .join(",");
+// Even if the push search runs out of budget, disconnected regions
+// separated by permanent obstacles are never considered reachable.
+function connected(b: Board, origin: Pose) {
+  const q = [origin],
+    seen = new Set<number>();
+  for (const p of q) {
+    const id = cell(p.x, p.y);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (b.rows[p.y][p.x] === "F") return true;
+    for (const [dx, dy] of dirs) {
+      const x = p.x + dx,
+        y = p.y + dy,
+        v = b.rows[y]?.[x];
+      if (v && v !== "#" && v !== "R") q.push({ x, y, d: 0 });
+    }
+  }
+  return false;
+}
+// Flood-fill reachable floor, then search only distinct pushes. Limit work on
+// large imported puzzles, where a complete search can grow exponentially.
+function reachable(b: Board) {
+  const initial = start(b),
+    queue = [initial],
+    known = new Set<string>();
+  if (!connected(b, initial)) return false;
+  let budget = 200000;
+  for (const state of queue) {
+    const stamp = layoutKey(state);
+    const free = [state],
+      visited = new Set<number>();
+    for (const p of free) {
+      const id = cell(p.x, p.y);
+      if (visited.has(id)) continue;
+      visited.add(id);
+      if (b.rows[p.y][p.x] === "F") return true;
+      for (const [d, [dx, dy]] of dirs.entries()) {
+        const x = p.x + dx,
+          y = p.y + dy;
+        if ((budget -= 1 + (state.boxes?.length ?? 0)) < 0) return true;
+        const t = tile(b, state, x, y);
+        if (walkable(t)) free.push({ x, y, d });
+        if (t === "box") {
+          const next = tile(b, state, x + dx, y + dy);
+          if (next !== "edge" && !walkable(next)) continue;
+          const key = stamp + ":" + cell(x, y) + ":" + d;
+          if (known.has(key)) continue;
+          known.add(key);
+          queue.push(act(b, { ...p, d, boxes: state.boxes }, "move"));
+        }
+      }
+    }
+  }
+  return false;
 }
 export function validate(b: any): asserts b is Board {
   if (
@@ -62,28 +185,19 @@ export function validate(b: any): asserts b is Board {
       (r: unknown) =>
         typeof r === "string" &&
         r.length === b.rows[0].length &&
-        /^[.<>^vF#CR]{5,50}$/.test(r),
+        /^[.<>^vF#CRPD]{5,50}$/.test(r),
     )
   )
     throw Error("Invalid map. Use a version 1 map sized 5–50 tiles per side.");
   const s = b.rows.join("");
   if (s.match(/[<>^v]/g)?.length !== 1 || s.match(/F/g)?.length !== 1)
     throw Error("Place one rover and one finish.");
-  const q = [start(b)],
-    seen = new Set<number>();
-  for (const p of q) {
-    if (b.rows[p.y][p.x] === "F") return;
-    for (const [dx, dy] of dirs) {
-      const x = p.x + dx,
-        y = p.y + dy,
-        k = y * 50 + x;
-      if (clear(b, x, y) && !seen.has(k)) {
-        seen.add(k);
-        q.push({ x, y, d: 0 });
-      }
-    }
-  }
-  throw Error("No route to the finish. Open a path first.");
+  if (s.includes("D") !== s.includes("P"))
+    throw Error("Place both a door and a pressure plate, or remove both.");
+  if (positions(b, "C").length < positions(b, "P").length)
+    throw Error("Add at least one box per pressure plate.");
+  if (!reachable(b))
+    throw Error("No route to the finish. Open a path or make room to push.");
 }
 export function empty(w = 15, h = 15): Board {
   return {
@@ -107,6 +221,8 @@ export const chapters = [
   "Making Decisions",
   "Navigation Rules",
   "Autonomous Navigation",
+  "Moving Boxes",
+  "Pressure Plates",
 ];
 const tutorials = [
   [
@@ -267,6 +383,42 @@ function course(stage: number, v: number): Board {
 export const courses = lessons.map((_, stage) =>
   Array.from({ length: 5 }, (_, v) => course(stage, v)),
 );
+const puzzles = [
+  [
+    "First Push",
+    "Push the box to make room for the rover.",
+    "#########/#R###..F#/#####.###/#>.C...##/#########",
+  ],
+  [
+    "Around the Corner",
+    "Find a box beside the rover and push it out of the way.",
+    "#########/###.#####/###...F##/###C#####/#>..#####/#########",
+  ],
+  [
+    "Over the Edge",
+    "Push the box off the open end. Keep the rover on the map.",
+    "########/#######F/#######./#>....C./########",
+  ],
+  [
+    "Under Pressure",
+    "Park a box on the gold plate to open the door.",
+    "#########/#R###..F#/#####D###/#>.C..P##/#########",
+  ],
+  [
+    "Double Lock",
+    "Keep both plates covered to release the door.",
+    "###########/#######..F#/#######D###/###..C..P##/###.#######/#>.CP######/###########",
+  ],
+  [
+    "Last Delivery",
+    "Clear the exposed edge and power the last door.",
+    "###########/#######F#R#/#######.###/#######D###/######P.C../##########./#>......C../###########",
+  ],
+].map(([name, objective, layout]) => ({
+  board: { version: 1 as const, name, rows: layout.split("/") },
+  objective,
+  code: "def navigate():\n    if front_clear():\n        move()\n    # What else can the sensors see?\n",
+}));
 export const levels = [
   ...tutorials,
   ...lessons.map(([, objective], stage) => ({
@@ -274,4 +426,5 @@ export const levels = [
     objective,
     code: "def navigate():\n    if front_clear():\n        move()\n    # What if the path is blocked?\n",
   })),
+  ...puzzles,
 ];

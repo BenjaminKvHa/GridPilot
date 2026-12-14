@@ -253,6 +253,128 @@ const lessons: Lesson[] = [
     correct: 0,
     why: "Neither test passes. An else block can handle cases that the earlier tests missed.",
   },
+  {
+    title: "Push a box",
+    intro:
+      "A wooden box moves when the rover drives into it. The rover takes its old tile and the box slides one tile ahead.",
+    example: 'if front_tile() == "box":\n    move()',
+    notes: [
+      [
+        "front_tile()",
+        "Returns a word describing the next tile. Use == to compare it with a word in quotes.",
+      ],
+      [
+        "front_clear()",
+        "Returns False for a box. A push only works if the next space beyond the box is free or off the map.",
+      ],
+    ],
+    question:
+      "A box is against a wall. What happens if you push it toward the wall?",
+    answers: ["It moves", "The run stops"],
+    correct: 1,
+    why: "Boxes cannot go through walls, rocks, closed doors or other boxes.",
+  },
+  {
+    title: "Approach from the side",
+    intro:
+      "All three sensors can tell you what is next to the rover. They read one tile each, relative to the current heading.",
+    example: 'if right_tile() == "box":\n    turn_right()',
+    notes: [
+      [
+        "left_tile()",
+        "Checks the tile to the left. Use right_tile() for the other side.",
+      ],
+      [
+        "Direction",
+        "A push always goes straight ahead. Turning alone changes what the front sensor sees.",
+      ],
+    ],
+    question: "In the example, does the box move when the rover turns?",
+    answers: ["No", "Yes"],
+    correct: 0,
+    why: "Only move() can push a box. The next decision uses the new heading.",
+  },
+  {
+    title: "Spot an open edge",
+    intro:
+      "Black and gold stripes mark an unprotected edge. Boxes can fall off the map. The rover can fall too, which ends the run.",
+    example: 'if front_tile() == "edge":\n    turn_right()',
+    notes: [
+      [
+        '"edge"',
+        'The next tile is outside the map. A wall or rock reads "wall" instead.',
+      ],
+      [
+        "After a push",
+        "A falling box disappears. The rover stays on the last floor tile until its next command.",
+      ],
+    ],
+    question: "Can you see the edge behind a box with front_tile()?",
+    answers: ["Yes", "No"],
+    correct: 1,
+    why: "The sensor sees only the adjacent box. After a push, it checks the newly exposed tile.",
+  },
+  {
+    title: "Power a door",
+    intro:
+      "A gold pressure plate needs a box to hold it down. The striped door retracts when every plate is covered.",
+    example: 'if left_tile() == "door":\n    turn_right()',
+    notes: [
+      [
+        '"plate"',
+        "An empty plate is safe to drive over. The rover alone cannot activate it.",
+      ],
+      [
+        '"door"',
+        'A closed door blocks movement. An open door reads "clear" and passes the usual clear check.',
+      ],
+    ],
+    question: "What happens when the box slides off the plate?",
+    answers: ["The door closes", "It stays open"],
+    correct: 0,
+    why: "The plate needs continuous pressure from a box. Reset restores every starting position.",
+  },
+  {
+    title: "Coordinate several plates",
+    intro:
+      "All plates on the board share one circuit. The indicator above the maze shows how many have a box on them.",
+    example: 'if right_tile() == "plate":\n    turn_right()',
+    notes: [
+      [
+        "Occupied plates",
+        'A covered plate reads "box". The sensor reports the object on top.',
+      ],
+      [
+        "Door state",
+        "A door is open only while every plate is covered at the same time.",
+      ],
+    ],
+    question:
+      "Two plates, one box on a plate. Can the rover pass through a door?",
+    answers: ["Yes", "No"],
+    correct: 1,
+    why: "Every plate needs a different box. Driving over a plate does not hold it down.",
+  },
+  {
+    title: "Read a changing maze",
+    intro:
+      "The same tile may look different after a push. A box can disappear over an edge or change what the rover sees at a door.",
+    example: 'if left_clear() and front_tile() == "edge":\n    turn_left()',
+    notes: [
+      [
+        "Combine readings",
+        "Use and to require both tests. Use or when either test is enough.",
+      ],
+      [
+        "Decisions",
+        "The highlighted row shows the inputs for one decision. Use Step and the console to connect a push to the next reading.",
+      ],
+    ],
+    question: "Does returning to the same tile and heading always mean a loop?",
+    answers: ["No", "Yes"],
+    correct: 0,
+    why: "Boxes may have moved. GridPilot checks their positions as well as the rover’s tile and heading.",
+  },
 ];
 export function Tutorial({
   index,

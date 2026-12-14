@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { start, sense, type Pose, type Board } from "./game";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { start, sense, positions, plates, type Pose, type Board } from "./game";
 type XYZ = [number, number, number];
 type Props = {
   board: Board;
@@ -119,62 +120,31 @@ function Terrain({ board }: { board: Board }) {
           if (goal || pad)
             box(goal ? "#35ef96" : "#89cdff", x, 0.005, z, 0.8, 0.02, 0.8);
         }
-        if (v === "C") {
-          box("#9c5127", x, 0.36, z, 0.79, 0.72, 0.79);
-          for (const i of [-1, 1]) {
-            for (const j of [-1, 1]) {
-              box(
-                "#f5ab52",
-                x + 0.354 * i,
-                0.38,
-                z + 0.354 * j,
-                0.112,
-                0.76,
-                0.112,
-              );
-              box(
-                "#f6ab53",
-                x,
-                0.38 + j * 0.33,
-                z + 0.355 * i,
-                0.76,
-                0.105,
-                0.103,
-              );
-              box(
-                "#f6ab53",
-                x + 0.355 * i,
-                0.38 + j * 0.33,
-                z,
-                0.103,
-                0.105,
-                0.76,
-              );
+        if (!wall) {
+          for (const [dx, dz] of [
+            [0, -1],
+            [0, 1],
+            [1, 0],
+            [-1, 0],
+          ])
+            if (!board.rows[z + dz]?.[x + dx]) {
+              for (let j = -2; j <= 2; j++) {
+                const a = x + dx * 0.435 + dz * j * 0.175,
+                  b = z + dz * 0.435 + dx * j * 0.175;
+                box(
+                  j % 2 ? "#19243a" : "#ffad21",
+                  a,
+                  0.017,
+                  b,
+                  dx ? 0.12 : 0.174,
+                  0.034,
+                  dz ? 0.12 : 0.174,
+                  0,
+                  up,
+                  0,
+                );
+              }
             }
-            box(
-              "#ef9d44",
-              x,
-              0.38,
-              z + 0.36 * i,
-              0.86,
-              0.09,
-              0.073,
-              i * 0.78,
-              new T.Vector3(0, 0, 1),
-            );
-            box(
-              "#ef9d44",
-              x + 0.36 * i,
-              0.38,
-              z,
-              0.073,
-              0.09,
-              0.86,
-              i * 0.78,
-              new T.Vector3(1, 0, 0),
-            );
-            box("#ffc36b", x, 0.74, z, 0.87, 0.065, 0.086, i * 0.785);
-          }
         }
         if (v === "R")
           for (const i of [-1, 0, 1])
@@ -264,6 +234,215 @@ function Terrain({ board }: { board: Board }) {
     </>
   );
 }
+function boxGeometry() {
+  const parts: T.BufferGeometry[] = [];
+  function box(
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    angle = 0,
+    axis = up,
+  ) {
+    const part = new T.BoxGeometry(w, h, d);
+    part.applyMatrix4(
+      new T.Matrix4().makeRotationAxis(axis, angle).setPosition(x, y, z),
+    );
+    const rgb = new T.Color(color),
+      colors = new T.BufferAttribute(
+        new Float32Array(part.attributes.position.count * 3),
+        3,
+      );
+    for (let i = 0; i < colors.count; i++)
+      colors.setXYZ(i, rgb.r, rgb.g, rgb.b);
+    part.setAttribute("color", colors);
+    parts.push(part);
+  }
+  const x = 0,
+    z = 0;
+  {
+    box("#9c5127", x, 0.36, z, 0.79, 0.72, 0.79);
+    for (const i of [-1, 1]) {
+      for (const j of [-1, 1]) {
+        box("#f5ab52", x + 0.354 * i, 0.38, z + 0.354 * j, 0.112, 0.76, 0.112);
+        box("#f6ab53", x, 0.38 + j * 0.33, z + 0.355 * i, 0.76, 0.105, 0.103);
+        box("#f6ab53", x + 0.355 * i, 0.38 + j * 0.33, z, 0.103, 0.105, 0.76);
+      }
+      box(
+        "#ef9d44",
+        x,
+        0.38,
+        z + 0.36 * i,
+        0.86,
+        0.09,
+        0.073,
+        i * 0.78,
+        new T.Vector3(0, 0, 1),
+      );
+      box(
+        "#ef9d44",
+        x + 0.36 * i,
+        0.38,
+        z,
+        0.073,
+        0.09,
+        0.86,
+        i * 0.78,
+        new T.Vector3(1, 0, 0),
+      );
+      box("#ffc36b", x, 0.74, z, 0.87, 0.065, 0.086, i * 0.785);
+    }
+  }
+
+  const geometry = mergeGeometries(parts);
+  parts.forEach((g) => g.dispose());
+  return geometry;
+}
+function Cargo({ board, p, duration }: Props) {
+  const geometry = useMemo(boxGeometry, []);
+  const invalidate = useThree((s) => s.invalidate);
+  const boxes = useRef<T.InstancedMesh>(null!);
+  const previous = useRef(positions(board, "C") as readonly number[]);
+  const animate = useRef(() => {});
+  const pads = useMemo(() => positions(board, "P"), [board]),
+    doors = useMemo(() => positions(board, "D"), [board]);
+  const open = plates(board, p).open;
+  useEffect(() => {
+    const ids = p.boxes ?? [],
+      before = previous.current;
+    if (!boxes.current || ids === before) return;
+    previous.current = ids;
+    const t = performance.now(),
+      m = new T.Matrix4();
+    const moving = ids.findIndex((id, i) => id !== before[i]);
+    function place(i: number, f: number) {
+      const id = ids[i],
+        old = before[i];
+      const falling = id === -1 && old >= 0 && f < 1;
+      const a = old % 50,
+        b = Math.floor(old / 50);
+      const x = falling ? 2 * a - p.x : id % 50,
+        z = falling ? 2 * b - p.y : Math.floor(id / 50);
+      const k = f * f * (3 - 2 * f);
+      const drop = falling ? Math.pow(Math.max(0, (f - 0.52) / 0.48), 2) : 0;
+      m.makeRotationZ(drop * 1.4).setPosition(
+        a + (x - a) * k,
+        id === -1 && !falling ? -200 : -6 * drop,
+        b + (z - b) * k,
+      );
+      boxes.current.setMatrixAt(i, m);
+    }
+    ids.forEach((_, i) => place(i, i === moving && duration ? 0 : 1));
+    boxes.current.instanceMatrix.needsUpdate = true;
+    animate.current = () => {
+      if (moving < 0) return;
+      const f = duration ? Math.min(1, (performance.now() - t) / duration) : 1;
+      place(moving, f);
+      boxes.current.instanceMatrix.needsUpdate = true;
+      if (f < 1) invalidate();
+      else animate.current = () => {};
+    };
+    invalidate();
+  }, [p.boxes]);
+  useFrame(() => animate.current());
+  return (
+    <>
+      <instancedMesh
+        ref={boxes}
+        args={[geometry, undefined, p.boxes?.length ?? 0]}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+      >
+        <meshStandardMaterial vertexColors roughness={0.82} />
+      </instancedMesh>
+      {pads.map((id) => {
+        const color = p.boxes?.includes(id) ? "#13dcab" : "#ffbd24";
+        return (
+          <group key={id} position={[id % 50, 0.02, Math.floor(id / 50)]}>
+            <Part color="#263750" pos={[0, 0, 0]} size={[0.96, 0.04, 0.96]} />
+            <Part
+              color={color}
+              pos={[0, 0.023, 0]}
+              size={[0.91, 0.034, 0.91]}
+              lit
+            />
+            <Part
+              color="#56432f"
+              pos={[0, 0.043, 0]}
+              size={[0.74, 0.018, 0.74]}
+            />
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.056, 0]}>
+              <ringGeometry args={[0.19, 0.26, 20]} />
+              <meshBasicMaterial color={color} />
+            </mesh>
+          </group>
+        );
+      })}
+      {doors.map((id) => (
+        <group key={id} position={[id % 50, 0, Math.floor(id / 50)]}>
+          <Part color="#263750" pos={[0, 0.02, 0]} size={[0.96, 0.04, 0.96]} />
+          {[-1, 1].map((i) => (
+            <group key={i}>
+              <Part
+                color={open ? "#24dfb3" : "#ff9f34"}
+                lit
+                pos={[0, 0.055, i * 0.39]}
+                size={[0.9, 0.04, 0.065]}
+              />
+              <Part
+                color={open ? "#24dfb3" : "#ff9f34"}
+                lit
+                pos={[i * 0.39, 0.055, 0]}
+                size={[0.065, 0.04, 0.9]}
+              />
+            </group>
+          ))}
+          {!open && (
+            <>
+              <Part
+                color="#4c3d66"
+                pos={[0, 0.51, 0]}
+                size={[0.91, 0.96, 0.91]}
+                r={0.085}
+              />
+              <Part
+                color="#302944"
+                pos={[0, 0.94, 0]}
+                size={[0.87, 0.12, 0.87]}
+              />
+              {[-1, 0, 1].map((i) => (
+                <Part
+                  key={i}
+                  color="#ff8830"
+                  lit
+                  pos={[0, 0.51 + i * 0.21, 0]}
+                  size={[0.93, 0.065, 0.93]}
+                />
+              ))}
+              <Part
+                color="#ffd16a"
+                lit
+                pos={[0, 1.02, 0]}
+                size={[0.37, 0.045, 0.28]}
+              />
+              <mesh
+                position={[0, 1.018, -0.13]}
+                rotation={[-Math.PI / 2, 0, 0]}
+              >
+                <torusGeometry args={[0.115, 0.036, 8, 20]} />
+                <meshBasicMaterial color="#ffe5a3" />
+              </mesh>
+            </>
+          )}
+        </group>
+      ))}
+    </>
+  );
+}
 function Part({
   pos,
   size,
@@ -313,6 +492,10 @@ function Rover({ p, board, beams, duration }: Props) {
         k = f * f * (3 - 2 * f);
       obj.position.lerpVectors(from, new T.Vector3(p.x, 0, p.y), k);
       obj.rotation.y = a + (b - a) * k;
+      const drop = p.fallen ? Math.pow(Math.max(0, (f - 0.52) / 0.48), 2) : 0;
+      obj.rotation.x = drop * 1.6;
+      if (p.fallen) obj.position.y -= drop * 6;
+      obj.visible = drop < 1;
       if (f < 1) invalidate();
     };
     invalidate();
@@ -395,16 +578,37 @@ function Rover({ p, board, beams, duration }: Props) {
         </group>
       ))}
       {beams &&
+        !p.fallen &&
         [read.left_clear, read.front_clear, read.right_clear].map(
           (clear, i) => (
             <group key={i} rotation={[0, ((1 - i) * Math.PI) / 2, 0]}>
               <mesh position={[0, 0.36, clear ? -0.74 : -0.46]}>
                 <boxGeometry args={[0.037, 0.044, clear ? 0.67 : 0.14]} />
-                <meshBasicMaterial color={clear ? "#00cde8" : "#ff4956"} />
+                <meshBasicMaterial
+                  color={
+                    clear
+                      ? "#00cde8"
+                      : [read.left_tile, read.front_tile, read.right_tile][
+                            i
+                          ] === "box"
+                        ? "#ffb800"
+                        : "#ff4956"
+                  }
+                />
               </mesh>
               <mesh position={[0, 0.36, clear ? -1.07 : -0.52]}>
                 <sphereGeometry args={[0.059, 10, 8]} />
-                <meshBasicMaterial color={clear ? "#04eeff" : "#ff384d"} />
+                <meshBasicMaterial
+                  color={
+                    clear
+                      ? "#04eeff"
+                      : [read.left_tile, read.front_tile, read.right_tile][
+                            i
+                          ] === "box"
+                        ? "#ffb800"
+                        : "#ff384d"
+                  }
+                />
               </mesh>
             </group>
           ),
@@ -509,6 +713,7 @@ export default function Scene(props: Props) {
       />
       <Rig {...props} />
       <Terrain board={props.board} />
+      <Cargo {...props} />
       <Rover {...props} />
       {props.trail.map(({ x, y }, i) => (
         <mesh key={i} position={[x, 0.035, y]} rotation={[-Math.PI / 2, 0, 0]}>

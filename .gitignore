@@ -6,3 +6,28 @@ gridpilot-site/
 .DS_Store
 /GridPilot-static.zip
 /solutions/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+credentials.json
+service-account*.json
+secrets.json
+
+# Local deployment state, browser sessions and diagnostics
+.wrangler/
+.openai/
+playwright/.auth/
+*.log
+coverage/

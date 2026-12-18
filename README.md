@@ -1,80 +1,139 @@
 # GridPilot
 
-Write a navigation program, watch the rover move and solve 18 campaign mazes. Sandbox supports named maps and version 1 JSON map files. No backend is required. Use a desktop browser with WebGL 2 and IndexedDB enabled.
+**[Play GridPilot in your browser](https://playgridpilot.pages.dev/)**
 
-## Local development
+Write Python to steer a rover through 18 three-dimensional mazes. Start with a few movement commands, then teach the rover to make decisions using only three sensors. Later puzzles introduce movable boxes, exposed edges and pressure-operated doors.
 
-Use Node 24 and npm. Run `npm ci` and `npm run dev`. Use `npm run build` followed by `npm run preview -- --host 127.0.0.1` to serve the production build on port 4173. Each origin has its own local saves.
+GridPilot runs on the player's device. No account, Python installation or backend is required. For the best experience, use a desktop browser with WebGL 2 and IndexedDB enabled.
 
-Run `npm test` for interpreter and simulation tests. After building, use `npx playwright install chromium firefox webkit` and `npm run e2e` for browser tests. The chrome project also expects installed Google Chrome. Use `npm run e2e -- --project=chromium` to test only bundled Chromium.
+## Your first run
 
-## Play
-
-A movement advances one tile. A turn rotates 90 degrees. Sensors check adjacent tiles relative to the rover. Reach the flag to stop immediately. Code changes reset playback. Run always restarts a finished program. In script mode, Step executes one statement or loop test. Use the Variables tab for local values. The camera supports drag, secondary drag and scroll. Control or Command + Enter toggles playback, F10 steps and Escape pauses. In sandbox script mode, click the maze before using arrow keys to drive manually.
-
-Try this for the first level.
+1. Open **Campaign** and read the level tutorial. Reopen it anytime with **Tutorial**.
+2. In `main.py`, try the short example below. Press **Step** to watch one instruction at a time.
+3. Watch the sensor panel as the rover turns. Extend your script, then press **Run** to try the route. Reach the checkered flag to unlock the next level.
 
 ```python
-def travel(n):
-    for i in range(n):
-        move()
-
-travel(3)
+move()
 turn_left()
-travel(4)
-turn_right()
-travel(3)
 ```
 
-## Autonomous navigation
+A move advances one tile. A turn rotates the rover 90 degrees in place. Left and right are always relative to the rover, even when you rotate the camera.
 
-Levels 1–3 use Python scripts. Levels 4–18 require one sensor-only rule. In Sandbox, choose **Test map** and switch between Python script and Autonomous. Each mode keeps its own draft. Older campaign code remains available in **Saved code** and previous unlocks are preserved.
+## Campaign
+
+| Levels | Chapter | What you'll practice |
+| --- | --- | --- |
+| 01–03 | First Steps | Write movement sequences and repeat commands with loops. |
+| 04–06 | Making Decisions | Read sensors and choose a branch with `if`, `elif` and `else`. |
+| 07–09 | Navigation Rules | Recover from dead ends and decide which exit to prefer. |
+| 10–12 | Autonomous Navigation | Debug repeated decisions in larger mazes. |
+| 13–15 | Moving Boxes | Push boxes and recognize exposed edges. |
+| 16–18 | Pressure Plates | Keep plates covered to hold doors open. |
+
+### Script mode
+
+Levels 1–3 run your script from top to bottom. The teaching interpreter supports numbers, strings, booleans, variables, arithmetic, comparisons, conditionals, `while`, `for` with `range()`, `break`, `continue`, functions with positional arguments, `return` and `print()`. Use **Variables** and **Console** to follow the program. Imports, filesystem access and external libraries are unavailable.
+
+### Autonomous mode
+
+From level 4, define a single parameterless function called `navigate()`. The game calls it again after each decision with fresh sensor readings. Try this example to see how turning changes what the rover sees.
 
 ```python
 def navigate():
     if front_clear():
         move()
+    elif right_clear():
+        turn_right()
     else:
         turn_left()
 ```
 
-The game calls navigate() repeatedly. Use left_clear(), front_clear(), right_clear(), and, or, not, if, elif, else and an optional bare return. Test sensors before acting. A decision may turn up to twice and optionally move once. A turn never moves the rover on its own. Step animates one decision. The Decisions panel shows eight combinations for boolean rules or 216 for rules that compare tile names. Hover over a decision for its source lines.
+Check sensors before acting. Each decision can turn up to twice and optionally move once. Use `and`, `or`, `not` and a bare `return` to control the branches. The rule has no counters, loops, coordinates or memory between calls.
 
-**Run** plays the current map. Reach the flag to unlock the next level. Each level opens a short tutorial on the first visit. Reopen it using **Tutorial** for an example and an optional question. The simulator stops on collision, an empty decision or a repeated position, heading and box layout at a decision boundary. Arbitrary sandbox maps are not guaranteed to admit memoryless solutions.
+**Step** runs one decision. **Decisions** highlights the active sensor combination and flags missing actions. Hover over a decision to see its source lines. If the rover returns to the same tile and heading with the same box layout, the simulator stops because the rule would repeat.
 
-The worker checks and compiles a bounded decision table. Playback and verification use the same simulation generator. No coordinates, draft history, map index, counters or writable state are available to the rule. Tests search sensor tables for a shared solution for each set of five maps. Map fixtures and saves are local and can be inspected or altered by the browser owner.
+### Commands and sensors
 
-## Script mode Python subset
+| Python | Effect |
+| --- | --- |
+| `move()` | Advance one tile, pushing a single box if there is space. |
+| `turn_left()`, `turn_right()` | Rotate in place. |
+| `left_clear()`, `front_clear()`, `right_clear()` | Return a boolean. Unoccupied plates and open doors count as clear. Boxes count as occupied. |
+| `left_tile()`, `front_tile()`, `right_tile()` | Return `"clear"`, `"wall"`, `"box"`, `"edge"`, `"plate"` or `"door"`. Rocks read as walls. Open doors read as clear. |
+| `at_goal()`, `print(value)` | Check the flag or print to the console in script mode. |
 
-Use move(), turn_left(), turn_right(), front_clear(), left_clear(), right_clear(), at_goal() and print(). Use simple variable names and decimal integers, booleans, plain quoted strings, arithmetic (+ - * / // %), comparisons, boolean operators, if/elif/else, while, for with range, break, continue and top-level functions with positional arguments and return. Use a separate comparison on each side of and. Numbers use JavaScript precision with safe magnitude limits. This is a teaching interpreter with a smaller grammar and different error handling from CPython.
+Use a comparison such as `front_tile() == "box"` to distinguish a box from a wall. Each sensor sees only the adjacent tile. Pushing a box over an open edge removes it. Driving the rover over the edge ends the run. All pressure plates must hold boxes at the same time to open the doors.
 
-## Boxes, open edges and doors
+### Controls
 
-Levels 13–15 introduce pushing and open edges. Levels 16–18 add pressure plates. Sandbox supports the same mechanics in both programming modes. Paint floor over a border wall to create an open edge.
+- **Ctrl/⌘ + Enter** runs or pauses. **F10** steps. **Escape** pauses or exits the expanded view.
+- Drag to orbit, right-drag to pan and scroll to zoom. The camera menu includes top-down and follow views.
+- **Reset** restores the original layout. Editing code resets playback.
 
-Each of `left_tile()`, `front_tile()` and `right_tile()` returns one of "clear", "wall", "box", "edge", "plate" or "door". Rocks count as walls. The original clear checks return True for walkable floor, unoccupied plates and open doors. Closed doors read "door". A box on a plate reads "box".
+## Sandbox and saves
 
-```python
-if front_tile() == "box":
-    move()
-```
+Paint a map from 5×5 to 50×50 tiles. Replace a border wall with floor to create an open edge. Choose **Test map** to switch between script and autonomous modes. Each mode keeps a separate draft. In script mode, click the maze and use the arrow keys to drive manually.
 
-Moving into one box pushes it forward if there is space. A box pushed over an edge disappears, but the rover remains on its old tile. Driving the rover over an edge ends the run. All plates must hold boxes at the same time to open the doors. Moving a box off its plate closes them. Reset restores the initial layout.
+Progress, code and custom maps live in IndexedDB for the current browser profile and website address. Localhost and the hosted demo have separate saves. **Export map** saves the layout only. Copy important code separately before clearing browser data.
 
-## Sandbox and storage
-
-Maps have exactly three fields. For example
+A version 1 map contains exactly three fields.
 
 ```json
-{"version":1,"name":"Corner","rows":["#####","#..F#","#.#.#","#>..#","#####"]}
+{
+  "version": 1,
+  "name": "Corner",
+  "rows": ["#####", "#..F#", "#.#.#", "#>..#", "#####"]
+}
 ```
 
-Use period for floor, # for wall, C for movable box, P for pressure plate, D for door, R for rock, F for finish and one rover from ^ > v <. Dimensions must be 5–50 on each axis. Map validation checks for a route with pushes. Large sandbox puzzles that reach the search budget may still be unsolvable. Local drafts may be unfinished. Layout export excludes programs, so copy important code separately before clearing browser data.
+Use `.` for floor, `#` for wall, `R` for rock, `C` for box, `P` for plate, `D` for door and `F` for the finish. Place exactly one rover using `^`, `>`, `v` or `<`. The route checker has a limited search budget. A large puzzle can pass validation without a confirmed route, and a reachable map may still require memory to solve.
 
-## Isolation and deployment
+## Local development
 
-Serve dist at the site root over HTTPS. Apply public/_headers on hosts with header support. The build embeds an additional CSP in the HTML and bundles the trusted interpreter into a dedicated blob worker that inherits the document policy. Production disables outgoing connections. Development allows Vite's local reload connection. Do not deploy the development server.
+Use Node.js 24 and npm. From the repository root, run
 
-Only trusted TypeScript executes in the worker. Lezer parses source, an allowlist checks it before stepping and a generator evaluates supported nodes using primitive values and scoped maps. The main thread sends only program text, controls and sensor booleans. It checks events and calculates collisions and completion independently. Reset destroys the worker.
+```sh
+npm ci
+npm run dev
+```
 
-Limits include 32 KiB source, 100,000 interpreter instructions, 10,000 actions, 32 call frames, 64 syntax levels, 256 variable slots, 4,096-character strings and five seconds of worker computation. Output is capped at 500 lines and 64 KiB. A watchdog stops unresponsive workers. These are application limits, not an operating-system memory quota. Review changes to the interpreter and CSP before exposing new capabilities. Client-side progress is editable by its owner.
+Open the local URL printed by Vite. To build and preview the production site, run
+
+```sh
+npm run build
+npm run preview -- --host 127.0.0.1
+```
+
+### Tests
+
+```sh
+npx vitest run --dir src
+npm run build
+npx playwright install chromium firefox webkit
+npm run e2e -- --project=chromium
+```
+
+Run `npm run e2e` for the full browser suite. The Chrome project also requires Google Chrome installed locally. Playwright uses port 4185. Rebuild after source changes so browser tests exercise the latest production bundle.
+
+### Architecture
+
+| Area | Entry points |
+| --- | --- |
+| React interface, CodeMirror editor and Three.js scene | [App](src/main.tsx), [Editor](src/Editor.tsx), [Scene](src/Scene.tsx) |
+| Levels, movement and sensor rules | [Simulation](src/game.ts), [Navigation](src/navigation.ts) |
+| Restricted Python subset and decision tables | [Interpreter](src/python.ts), [Rule compiler](src/rules.ts), [Web Worker](src/runner.worker.ts) |
+| Local saves, playback and map editing | [Session](src/session.ts), [Sandbox](src/Sandbox.tsx) |
+
+Player input is parsed with Lezer and evaluated by an allowlisted interpreter in a browser Web Worker. The simulation applies movement and collision rules. Limits include 32 KiB of source, 100,000 instructions, 10,000 actions and bounded output. These application limits do not guarantee a fixed memory ceiling. Review changes to the interpreter and content security policy carefully.
+
+### Deployment
+
+For Cloudflare Pages, use `npm run build` and publish only `dist/` at the site root. The build copies [the response headers](public/_headers) into that directory. Other hosts should serve the same policies over HTTPS. The game needs no private environment variables. Keep credentials out of client code, public assets and browser-visible build variables.
+
+## Development priorities
+
+1. **Make map validation explicit.** Distinguish a confirmed route, an impossible route and a search that ran out of budget. Show the result in Sandbox and test all three cases.
+2. **Make decisions easier to inspect.** Pin the current sensor readings and filter the 216 possible tile combinations by direction, missing actions or blocked moves.
+3. **Back up player work.** Add a versioned export for drafts, progress and custom maps. Preview conflicts before restoring and never run imported code automatically.
+4. **Add a replay timeline.** Let players rewind a decision and inspect the sensor readings, source line and box positions that led to a collision or loop.
+5. **Expand puzzle design.** Introduce color-matched plate and door groups while keeping existing maps on a single circuit. Test every new campaign puzzle with a sensor-only solution.
